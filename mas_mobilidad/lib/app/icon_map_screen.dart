@@ -1,12 +1,14 @@
 /// Module: app/icon_map_screen.dart
 /// Responsibility: 100% icon-driven MapLibre + PMTiles primary map screen
-///   with zero verbose text labels, high-contrast floating controls, profile
-///   cycling, colorblind palette switching, and GNSS recenter.
+///   with zero verbose text labels, high-contrast floating controls, route
+///   status banner, bootleg control dock, and live GeoJSON barrier overlays.
 /// +Movilidad Spec Alignment:
 ///   - Section 4 & 5: Icon-only HUD using distinct geometric/icon cues and
 ///     high-contrast surfaces derived from [AccessibilityPalette].
 /// Verification: Covered by `test/widget_test.dart`.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -14,6 +16,10 @@ import 'package:mas_mobilidad/backend/backend.dart';
 import 'package:mas_mobilidad/platform/map/map_platform.dart';
 
 import 'app_controller.dart';
+import 'map_overlay_geojson.dart';
+import 'widgets/bootleg_control_dock.dart';
+import 'widgets/pictogram_badge.dart';
+import 'widgets/route_status_banner.dart';
 
 /// Builder signature allowing tests to substitute a lightweight widget for
 /// native [MapLibreMap].
@@ -48,9 +54,102 @@ class IconMapScreen extends StatefulWidget {
 
 class _IconMapScreenState extends State<IconMapScreen> {
   MapLibreMapController? _mapController;
+  String? _lastStyleJson;
+  bool _styleLoaded = false;
+  bool _overlayLayerAdded = false;
+  bool _isSyncingOverlays = false;
+  bool _pendingOverlaySync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_handleControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant IconMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleControllerChanged);
+      widget.controller.addListener(_handleControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
+    super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    if (_styleLoaded && _mapController != null) {
+      unawaited(_syncMapOverlays());
+    }
+  }
 
   void _handleMapCreated(MapLibreMapController mapController) {
     _mapController = mapController;
+  }
+
+  void _handleStyleLoaded() {
+    _styleLoaded = true;
+    _overlayLayerAdded = false;
+    unawaited(_syncMapOverlays());
+  }
+
+  Future<void> _syncMapOverlays() async {
+    if (_isSyncingOverlays) {
+      _pendingOverlaySync = true;
+      return;
+    }
+
+    final mapController = _mapController;
+    if (mapController == null || !_styleLoaded) {
+      return;
+    }
+
+    _isSyncingOverlays = true;
+    try {
+      do {
+        _pendingOverlaySync = false;
+        final palette = widget.controller.palette;
+        final rawGeoJson =
+            MapOverlayGeoJsonBuilder.buildBarrierFeatureCollection(
+          reports: widget.controller.routeReports,
+          payload: widget.controller.activeRoutePayload,
+          palette: palette,
+        );
+        final geoJson = Map<String, dynamic>.from(rawGeoJson);
+
+        if (!_overlayLayerAdded) {
+          await mapController.addGeoJsonSource(
+            MapOverlayGeoJsonBuilder.barrierSourceId,
+            geoJson,
+          );
+          await mapController.addCircleLayer(
+            MapOverlayGeoJsonBuilder.barrierSourceId,
+            MapOverlayGeoJsonBuilder.barrierLayerId,
+            CircleLayerProperties(
+              circleRadius: 10.0,
+              circleColor: const ['get', 'color'],
+              circleStrokeColor:
+                  MapOverlayGeoJsonBuilder.toCssHex(palette.foregroundHex),
+              circleStrokeWidth: 2.5,
+            ),
+          );
+          _overlayLayerAdded = true;
+        } else {
+          await mapController.setGeoJsonSource(
+            MapOverlayGeoJsonBuilder.barrierSourceId,
+            geoJson,
+          );
+        }
+      } while (_pendingOverlaySync && mounted && _styleLoaded);
+    } on Object catch (_) {
+      // Ignore MapLibre platform channel errors if style or view is torn down.
+    } finally {
+      _isSyncingOverlays = false;
+    }
   }
 
   Future<void> _zoomIn() async {
@@ -98,6 +197,12 @@ class _IconMapScreenState extends State<IconMapScreen> {
       return _buildErrorView(palette, controller.initialize);
     }
 
+    if (styleJson != _lastStyleJson) {
+      _lastStyleJson = styleJson;
+      _styleLoaded = false;
+      _overlayLayerAdded = false;
+    }
+
     final mapWidget = (widget.mapBuilder ?? _buildDefaultMap)(
       context,
       styleJson,
@@ -126,6 +231,20 @@ class _IconMapScreenState extends State<IconMapScreen> {
                   Align(
                     alignment: Alignment.topRight,
                     child: _buildTopRightHud(controller, palette),
+                  ),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 70),
+                      child: RouteStatusBanner(controller: controller),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 76),
+                      child: BootlegControlDock(controller: controller),
+                    ),
                   ),
                   Align(
                     alignment: Alignment.bottomRight,
@@ -162,6 +281,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
       rotateGesturesEnabled: true,
       attributionEnabled: true,
       onMapCreated: onCreated,
+      onStyleLoadedCallback: _handleStyleLoaded,
     );
   }
 
@@ -254,7 +374,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
             child: IconButton(
               key: const Key('profile_toggle_button'),
               icon: Icon(
-                _iconForProfile(controller.mobilityProfile),
+                PictogramIconMapper.iconForProfile(controller.mobilityProfile),
                 color: Color(palette.optimalHex),
                 size: 28,
               ),
@@ -321,15 +441,6 @@ class _IconMapScreenState extends State<IconMapScreen> {
         ],
       ),
     );
-  }
-
-  static IconData _iconForProfile(MobilityProfile profile) {
-    return switch (profile) {
-      MobilityProfile.manualWheelchair => Icons.accessible,
-      MobilityProfile.electricWheelchair => Icons.accessible_forward,
-      MobilityProfile.crutchesOrWalker => Icons.elderly,
-      MobilityProfile.olderAdultOrTemporary => Icons.directions_walk,
-    };
   }
 }
 

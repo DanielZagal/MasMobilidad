@@ -4,6 +4,46 @@ Reverse-chronological changelog of all verified project iterations (newest versi
 
 ---
 
+## `v0.4.0` — Complete Bootleg Icon-Driven Functional Interface & Spanish README
+
+- **Timestamp**: `2026-11-26T16:41:30-06:00`
+
+### Summary
+Completed the end-to-end "bootleg" 100% icon-driven user interface exposing every +Movilidad offline and sync capability on top of `MasMobilidadBackend` and MapLibre, added MapLibre GeoJSON barrier overlays, expanded `AppController` and widget/controller test coverage, and authored the Spanish GitHub `README.md` detailing the full project scope and vision.
+
+### Modules & Files Added or Modified
+
+Documentation added:
+- `README.md` (in Spanish) in both workspace root (`+Mobilidad/README.md`) and `GitHub/MasMobilidad/README.md` documenting scope (`In-Scope`/`Out-of-Scope`), mobility profiles, colorblind palettes, modular architecture, `< 15 KB` JSON contract, and build instructions.
+
+App UI, Overlays & Controller files added / modified:
+- `mas_mobilidad/lib/app/map_overlay_geojson.dart` (`MapOverlayGeoJsonBuilder` generating palette-colored GeoJSON barrier `FeatureCollection` overlays).
+- `mas_mobilidad/lib/app/app_controller.dart`: updated with active route state, offline barrier reporting + optional WebP evidence attachment, `+1` community confirmations, GNSS trace recording toggle + indoor anomaly simulation (`recordSimulatedAnomalyTrace`), Nearby P2P toggle + `< 15 KB` broadcast, and async Gemini/Mock sync (`runAsyncSync`).
+- `mas_mobilidad/lib/app/widgets/pictogram_badge.dart` (`PictogramIconMapper`, `PictogramBadge` with Category A/B/C shape cues).
+- `mas_mobilidad/lib/app/widgets/route_status_banner.dart` (`RouteStatusBanner`, `RouteAlertsSheet` with `+1` confirmation buttons).
+- `mas_mobilidad/lib/app/widgets/barrier_report_sheet.dart` (`BarrierReportSheet` with 7 barrier pictograms, 3 severities, clearance/slope/step numeric steppers, and WebP toggle).
+- `mas_mobilidad/lib/app/widgets/bootleg_control_dock.dart` (`BootlegControlDock`, `DiagnosticsSheet` with offline/P2P/Gemini counters, indoor anomaly simulator, and P2P broadcast trigger).
+- `mas_mobilidad/lib/app/icon_map_screen.dart`: updated to mount the status banner, control dock, and MapLibre GeoJSON barrier circle layer.
+
+Tests added / updated:
+- `mas_mobilidad/test/app/app_controller_features_test.dart`
+- `mas_mobilidad/test/widget_test.dart` (expanded)
+
+### Key Architectural & Technical Decisions
+- Exposed every offline and sync capability through modular 100% icon-driven widgets (`lib/app/widgets/`) and `MapOverlayGeoJsonBuilder` wired into `AppController` and `MasMobilidadBackend`.
+- Reinforced colorblind accessibility with Category A/B/C shape cues in `PictogramBadge` alongside palette-colored MapLibre GeoJSON barrier circle layers.
+- Included bootleg indoor verification helpers (`recordSimulatedAnomalyTrace` and optional WebP evidence attachment toggle) ahead of live camera and `.pmtiles` region download integration.
+
+### Verification Results
+- `dart.exe analyze` across `mas_mobilidad`: `No issues found!`.
+- Runtime `flutter test` execution could not run from the non-elevated agent shell due to Windows permissions on `C:\Program Files\flutter\bin\cache\engine.stamp` and should be executed from the user's Admin terminal (`flutter test --no-test-assets -j 1`).
+
+### Open Next Steps
+- Finish installing Android NDK `28.2.13676358`, run `flutter test --no-test-assets -j 1` and `flutter run` in `GitHub\MasMobilidad\mas_mobilidad` to verify the complete bootleg interface on the Samsung `SM N975F`.
+- Replace the bootleg sample WebP/simulated anomaly helpers with live camera capture (`image_picker` / `camera`) and an offline `.pmtiles` region download manager in `v0.5.0`.
+
+---
+
 ## `v0.3.0` — First-Run MapLibre + Online PMTiles Map & 100% Icon-Driven App Shell
 
 - **Timestamp**: `2026-11-26T15:42:00-06:00`

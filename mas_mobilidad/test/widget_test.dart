@@ -1,11 +1,13 @@
 /// Module: test/widget_test.dart
 /// Responsibility: Widget tests verifying +Movilidad's thin App Shell,
 ///   loading-to-map transition, 100% icon-driven HUD, mobility profile cycling,
-///   and colorblind palette style updates without real SQLite disk or GPS/P2P
-///   hardware plugins.
+///   colorblind palette style updates, barrier reporting, route status banner,
+///   route alerts sheet, diagnostics sheet, P2P, and async sync without real
+///   SQLite disk or GPS/P2P/WebP hardware plugins.
 library;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -88,17 +90,37 @@ class _FakeNearbyGateway implements NearbyConnectionsGateway {
   Future<void> stopDiscovery() async {}
 }
 
-Future<AndroidOfflineBackendBundle> _createInMemoryBundle() {
+final Uint8List _sampleWebpHeaderBytes = Uint8List.fromList([
+  0x52, 0x49, 0x46, 0x46, // RIFF
+  0x08, 0x00, 0x00, 0x00, // size
+  0x57, 0x45, 0x42, 0x50, // WEBP
+  0x56, 0x50, 0x38, 0x20, // VP8
+]);
+
+Future<AndroidOfflineBackendBundle> _createInMemoryBundle({
+  Directory? tempDir,
+}) {
+  final rootPath = tempDir?.path ?? 'in_memory';
   return AndroidOfflineBackendFactory.initialize(
-    paths: const OfflinePaths(
-      rootDirectoryPath: 'in_memory',
+    paths: OfflinePaths(
+      rootDirectoryPath: rootPath,
       sqliteDatabasePath: inMemoryDatabasePath,
-      webpEvidenceDirectoryPath: 'in_memory/webp',
-      pmTilesDirectoryPath: 'in_memory/pmtiles',
+      webpEvidenceDirectoryPath: '$rootPath${Platform.pathSeparator}webp',
+      pmTilesDirectoryPath: '$rootPath${Platform.pathSeparator}pmtiles',
     ),
     databaseFactory: databaseFactoryFfiNoIsolate,
     geolocatorGateway: _FakeGeolocatorGateway(),
     nearbyGateway: _FakeNearbyGateway(),
+    webpCompressDelegate: (
+      rawBytes, {
+      required quality,
+      required maxDimensionPx,
+    }) async {
+      if (WebpEvidenceProcessor.hasValidWebpHeader(rawBytes)) {
+        return rawBytes;
+      }
+      return _sampleWebpHeaderBytes;
+    },
   );
 }
 
@@ -153,6 +175,8 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('fake_map_view')), findsOneWidget);
+      expect(find.byKey(const Key('route_status_banner')), findsOneWidget);
+      expect(find.byKey(const Key('bootleg_control_dock')), findsOneWidget);
       expect(find.byType(Text), findsNothing);
       expect(find.byIcon(Icons.cloud_done), findsOneWidget);
       expect(capturedLocationEnabled, isTrue);
@@ -211,6 +235,129 @@ void main() {
       await tester.pump();
       expect(controller.colorVisionMode, ColorVisionMode.achromatopsia);
       expect(capturedStyleJson, contains('#9CA3AF'));
+    },
+  );
+
+  testWidgets(
+    'Bootleg dock supports barrier reporting, route banner updates, diagnostics, P2P, and sync',
+    (WidgetTester tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('mas_mov_widget_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final controller = AppController(
+        bundleInitializer: () => _createInMemoryBundle(tempDir: tempDir),
+        sourceResolver: PmTilesSourceResolver(
+          httpGet: (_) async => '[{"key":"20261126.pmtiles"}]',
+        ),
+        currentPositionProvider: () async => const GeoCoordinate(
+          latitude: 19.4338,
+          longitude: -99.1412,
+        ),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MasMobilidadApp(
+          controller: controller,
+          mapBuilder: (context, styleJson, center, locationEnabled, _) {
+            return const SizedBox.expand(
+              key: Key('fake_map_view'),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Open BarrierReportSheet and submit a Category C barrier with WebP.
+      await tester.tap(find.byKey(const Key('open_report_sheet_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barrier_report_sheet')), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(
+          const Key('barrier_choice_${PictogramCatalog.iconBanquetaCerrada}'),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('attach_webp_toggle')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('submit_barrier_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        controller.activeRoutePayload?.category,
+        RouteCategory.categoryC,
+      );
+      expect(controller.pendingReportsCount, 1);
+
+      final bannerFinder = find.byKey(const Key('route_status_banner'));
+      expect(
+        find.descendant(
+          of: bannerFinder,
+          matching: find.byIcon(Icons.block),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: bannerFinder,
+          matching: find.byType(Text),
+        ),
+        findsWidgets,
+      );
+
+      // Tap banner to open RouteAlertsSheet and confirm the submitted report.
+      await tester.tap(bannerFinder);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('route_alerts_sheet')), findsOneWidget);
+      expect(find.byIcon(Icons.photo_camera), findsOneWidget);
+
+      final reportId = controller.routeReports.first.reportId;
+      await tester.tap(find.byKey(Key('confirm_report_$reportId')));
+      await tester.pumpAndSettle();
+      expect(controller.routeReports.first.confirmationsCount, 2);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      // 2. Open DiagnosticsSheet, simulate anomaly trace, toggle P2P, broadcast,
+      // and run async sync.
+      await tester.tap(find.byKey(const Key('open_diagnostics_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('diagnostics_sheet')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('simulate_anomaly_button')));
+      await tester.pumpAndSettle();
+      expect(controller.unsyncedTracesCount, 1);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle_p2p_button')));
+      await tester.pumpAndSettle();
+      expect(controller.isP2pActive, isTrue);
+
+      await tester.tap(find.byKey(const Key('open_diagnostics_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('broadcast_p2p_modal_button')));
+      await tester.pumpAndSettle();
+      expect(controller.p2pStats?.sentCount, greaterThanOrEqualTo(1));
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('run_sync_button')));
+      await tester.pumpAndSettle();
+
+      expect(controller.pendingReportsCount, 0);
+      expect(controller.unsyncedTracesCount, 0);
     },
   );
 }
