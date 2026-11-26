@@ -43,6 +43,7 @@ dependencies:
   nearby_connections: ^4.3.0
   flutter_image_compress: ^2.5.1
   maplibre_gl: ^0.28.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

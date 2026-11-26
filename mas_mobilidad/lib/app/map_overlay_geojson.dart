@@ -15,6 +15,9 @@ abstract final class MapOverlayGeoJsonBuilder {
   /// MapLibre GeoJSON source identifier for barrier point features.
   static const String barrierSourceId = 'mas_movilidad_barriers_source';
 
+  /// MapLibre outer halo layer identifier giving markers contrast on roads.
+  static const String barrierHaloLayerId = 'mas_movilidad_barriers_halo_layer';
+
   /// MapLibre layer identifier rendering barrier markers from [barrierSourceId].
   static const String barrierLayerId = 'mas_movilidad_barriers_layer';
 

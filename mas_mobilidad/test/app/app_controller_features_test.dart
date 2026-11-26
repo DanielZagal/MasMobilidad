@@ -137,6 +137,21 @@ class _FakeNearbyGateway implements NearbyConnectionsGateway {
   }
 }
 
+class _FakePhotoPicker implements DevicePhotoPicker {
+  final Uint8List _sampleWebp = Uint8List.fromList([
+    0x52, 0x49, 0x46, 0x46, // RIFF
+    0x08, 0x00, 0x00, 0x00, // size
+    0x57, 0x45, 0x42, 0x50, // WEBP
+    0x56, 0x50, 0x38, 0x20, // VP8
+  ]);
+
+  @override
+  Future<Uint8List?> captureFromCamera() async => _sampleWebp;
+
+  @override
+  Future<Uint8List?> pickFromGallery() async => _sampleWebp;
+}
+
 Future<AndroidOfflineBackendBundle> _createInMemoryBundle({
   required _FakeGeolocatorGateway geolocatorGateway,
   required _FakeNearbyGateway nearbyGateway,
@@ -324,6 +339,7 @@ void main() {
         sourceResolver: PmTilesSourceResolver(
           httpGet: (_) async => '[{"key":"20261126.pmtiles"}]',
         ),
+        photoPicker: _FakePhotoPicker(),
         currentPositionProvider: () async => const GeoCoordinate(
           latitude: 19.4326,
           longitude: -99.1332,
@@ -497,6 +513,42 @@ void main() {
         expect(controller.isP2pActive, isFalse);
         expect(nearbyGateway.advertising, isFalse);
         expect(nearbyGateway.discovering, isFalse);
+      },
+    );
+
+    test(
+      'updates live location, captures camera/gallery photo, and saves barrier at pinned coordinate',
+      () async {
+        const liveFix = GeoCoordinate(latitude: 19.4401, longitude: -99.1502);
+        controller.updateLiveLocation(liveFix);
+        expect(controller.initialCenter, liveFix);
+
+        final cameraBytes = await controller.captureBarrierPhoto(
+          fromCamera: true,
+        );
+        expect(cameraBytes, isNotNull);
+
+        final galleryBytes = await controller.captureBarrierPhoto(
+          fromCamera: false,
+        );
+        expect(galleryBytes, isNotNull);
+
+        const pinnedRoadPoint = GeoCoordinate(
+          latitude: 19.4415,
+          longitude: -99.1510,
+        );
+        final report = await controller.submitBarrierReport(
+          barrierIconCode: PictogramCatalog.iconEstrechamientoBanqueta,
+          severityIconCode: PictogramCatalog.iconPrecaucionAmarillo,
+          clearanceMeters: 1.1,
+          rawPhotoBytes: cameraBytes,
+          coordinate: pinnedRoadPoint,
+        );
+
+        expect(report, isNotNull);
+        expect(report!.coordinate, pinnedRoadPoint);
+        expect(report.photoEvidence, isNotNull);
+        expect(report.photoEvidence!.base64Data, isNotNull);
       },
     );
   });

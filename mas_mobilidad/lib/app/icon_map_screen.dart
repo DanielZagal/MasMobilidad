@@ -17,6 +17,7 @@ import 'package:mas_mobilidad/platform/map/map_platform.dart';
 
 import 'app_controller.dart';
 import 'map_overlay_geojson.dart';
+import 'widgets/barrier_report_sheet.dart';
 import 'widgets/bootleg_control_dock.dart';
 import 'widgets/pictogram_badge.dart';
 import 'widgets/route_status_banner.dart';
@@ -59,6 +60,11 @@ class _IconMapScreenState extends State<IconMapScreen> {
   bool _overlayLayerAdded = false;
   bool _isSyncingOverlays = false;
   bool _pendingOverlaySync = false;
+
+  bool _isPickingLocation = false;
+  bool _isCameraDragging = false;
+  GeoCoordinate? _pendingPinCoordinate;
+  GeoCoordinate? _latestCameraCenter;
 
   @override
   void initState() {
@@ -128,6 +134,19 @@ class _IconMapScreenState extends State<IconMapScreen> {
           );
           await mapController.addCircleLayer(
             MapOverlayGeoJsonBuilder.barrierSourceId,
+            MapOverlayGeoJsonBuilder.barrierHaloLayerId,
+            CircleLayerProperties(
+              circleRadius: 15.0,
+              circleColor:
+                  MapOverlayGeoJsonBuilder.toCssHex(palette.backgroundHex),
+              circleOpacity: 0.92,
+              circleStrokeColor:
+                  MapOverlayGeoJsonBuilder.toCssHex(palette.foregroundHex),
+              circleStrokeWidth: 2.0,
+            ),
+          );
+          await mapController.addCircleLayer(
+            MapOverlayGeoJsonBuilder.barrierSourceId,
             MapOverlayGeoJsonBuilder.barrierLayerId,
             CircleLayerProperties(
               circleRadius: 10.0,
@@ -183,6 +202,56 @@ class _IconMapScreenState extends State<IconMapScreen> {
     }
   }
 
+  void _startPinPlacement({GeoCoordinate? initialTarget}) {
+    final seed = initialTarget ??
+        _latestCameraCenter ??
+        widget.controller.initialCenter;
+    setState(() {
+      _isPickingLocation = true;
+      _isCameraDragging = false;
+      _pendingPinCoordinate = seed;
+    });
+  }
+
+  void _cancelPinPlacement() {
+    setState(() {
+      _isPickingLocation = false;
+      _isCameraDragging = false;
+      _pendingPinCoordinate = null;
+    });
+  }
+
+  Future<void> _confirmPinAndOpenSheet() async {
+    final cameraTarget = _mapController?.cameraPosition?.target;
+    final selectedCoord = cameraTarget != null
+        ? GeoCoordinate(
+            latitude: cameraTarget.latitude,
+            longitude: cameraTarget.longitude,
+          )
+        : (_pendingPinCoordinate ??
+            _latestCameraCenter ??
+            widget.controller.initialCenter);
+
+    setState(() {
+      _isPickingLocation = false;
+      _isCameraDragging = false;
+      _pendingPinCoordinate = null;
+    });
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => BarrierReportSheet(
+        controller: widget.controller,
+        targetCoordinate: selectedCoord,
+      ),
+    );
+    if (mounted) {
+      unawaited(_syncMapOverlays());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -219,6 +288,8 @@ class _IconMapScreenState extends State<IconMapScreen> {
             key: ValueKey(styleJson),
             child: mapWidget,
           ),
+          if (_isPickingLocation)
+            _buildCenterCrosshairPin(palette),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -243,7 +314,12 @@ class _IconMapScreenState extends State<IconMapScreen> {
                     alignment: Alignment.bottomLeft,
                     child: Padding(
                       padding: const EdgeInsets.only(right: 76),
-                      child: BootlegControlDock(controller: controller),
+                      child: _isPickingLocation
+                          ? _buildPinConfirmBar(palette)
+                          : BootlegControlDock(
+                              controller: controller,
+                              onRequestPinPlacement: _startPinPlacement,
+                            ),
                     ),
                   ),
                   Align(
@@ -273,6 +349,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
         zoom: 15.0,
       ),
       styleString: styleJson,
+      trackCameraPosition: true,
       myLocationEnabled: locationEnabled,
       myLocationTrackingMode: locationEnabled
           ? MyLocationTrackingMode.tracking
@@ -282,6 +359,173 @@ class _IconMapScreenState extends State<IconMapScreen> {
       attributionEnabled: true,
       onMapCreated: onCreated,
       onStyleLoadedCallback: _handleStyleLoaded,
+      onCameraMoveStarted: (_) {
+        if (_isPickingLocation && mounted && !_isCameraDragging) {
+          setState(() => _isCameraDragging = true);
+        }
+      },
+      onCameraMove: (position) {
+        final coord = GeoCoordinate(
+          latitude: position.target.latitude,
+          longitude: position.target.longitude,
+        );
+        _latestCameraCenter = coord;
+        if (_isPickingLocation && mounted) {
+          setState(() => _pendingPinCoordinate = coord);
+        }
+      },
+      onCameraIdle: () {
+        final target = _mapController?.cameraPosition?.target;
+        if (target != null) {
+          final coord = GeoCoordinate(
+            latitude: target.latitude,
+            longitude: target.longitude,
+          );
+          _latestCameraCenter = coord;
+          if (_isPickingLocation && mounted) {
+            setState(() {
+              _pendingPinCoordinate = coord;
+              _isCameraDragging = false;
+            });
+            return;
+          }
+        }
+        if (_isPickingLocation && mounted && _isCameraDragging) {
+          setState(() => _isCameraDragging = false);
+        }
+      },
+      onMapClick: (_, target) {
+        if (!_isPickingLocation) {
+          return;
+        }
+        final coord = GeoCoordinate(
+          latitude: target.latitude,
+          longitude: target.longitude,
+        );
+        setState(() => _pendingPinCoordinate = coord);
+        unawaited(_mapController?.animateCamera(CameraUpdate.newLatLng(target)));
+      },
+      onMapLongClick: (_, target) {
+        final coord = GeoCoordinate(
+          latitude: target.latitude,
+          longitude: target.longitude,
+        );
+        _startPinPlacement(initialTarget: coord);
+        unawaited(_mapController?.animateCamera(CameraUpdate.newLatLng(target)));
+      },
+      onUserLocationUpdated: (location) {
+        widget.controller.updateLiveLocation(
+          GeoCoordinate(
+            latitude: location.position.latitude,
+            longitude: location.position.longitude,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCenterCrosshairPin(AccessibilityPalette palette) {
+    final blocked = Color(palette.blockedHex);
+    final foreground = Color(palette.foregroundHex);
+    final background = Color(palette.backgroundHex);
+
+    return IgnorePointer(
+      child: Center(
+        key: const Key('pin_placement_marker'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedSlide(
+              offset: Offset(0, _isCameraDragging ? -0.25 : 0),
+              duration: const Duration(milliseconds: 140),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: background.withAlpha(230),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: foreground,
+                    width: palette.usesPatternCue ? 3.0 : 2.0,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: foreground.withAlpha(70),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(Icons.location_pin, size: 38, color: blocked),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: blocked.withAlpha(180),
+                shape: BoxShape.circle,
+                border: Border.all(color: foreground, width: 2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinConfirmBar(AccessibilityPalette palette) {
+    final coord = _pendingPinCoordinate ??
+        _latestCameraCenter ??
+        widget.controller.initialCenter;
+    final foreground = Color(palette.foregroundHex);
+    final optimal = Color(palette.optimalHex);
+    final blocked = Color(palette.blockedHex);
+
+    return _HighContrastSurface(
+      key: const Key('pin_confirm_bar'),
+      palette: palette,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              key: const Key('cancel_pin_button'),
+              icon: Icon(Icons.close, color: blocked, size: 26),
+              onPressed: _cancelPinPlacement,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.open_with, color: foreground, size: 20),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${coord.latitude.toStringAsFixed(4)}, '
+                    '${coord.longitude.toStringAsFixed(4)}',
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              key: const Key('confirm_pin_button'),
+              icon: Icon(Icons.check_circle, color: optimal, size: 30),
+              onPressed: _confirmPinAndOpenSheet,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -450,6 +694,7 @@ class _HighContrastSurface extends StatelessWidget {
   final Widget child;
 
   const _HighContrastSurface({
+    super.key,
     required this.palette,
     required this.padding,
     required this.child,

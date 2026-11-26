@@ -25,6 +25,7 @@ class AppController extends ChangeNotifier {
   final Future<AndroidOfflineBackendBundle> Function()? _bundleInitializer;
   final PmTilesSourceResolver _sourceResolver;
   final Future<GeoCoordinate?> Function()? _currentPositionProvider;
+  final DevicePhotoPicker _photoPicker;
 
   /// Assembled offline backend and hardware adapters once initialized.
   AndroidOfflineBackendBundle? bundle;
@@ -90,6 +91,9 @@ class AppController extends ChangeNotifier {
   /// Outcome summary from the most recent [runAsyncSync] execution.
   SyncCycleSummary? lastSyncSummary;
 
+  /// Last photo capture/picker error, if any.
+  Object? lastPhotoError;
+
   int _idSequence = 0;
   bool _disposed = false;
 
@@ -98,11 +102,15 @@ class AppController extends ChangeNotifier {
     this._bundleInitializer,
     this._sourceResolver = const PmTilesSourceResolver(),
     this._currentPositionProvider,
+    this._photoPicker = const ImagePickerDevicePhotoPicker(),
     this.initialCenter = const GeoCoordinate(
       latitude: 19.4326,
       longitude: -99.1332,
     ),
   });
+
+  /// Photo capture/gallery adapter used by the barrier report sheet.
+  DevicePhotoPicker get photoPicker => _photoPicker;
 
   /// Whether startup encountered an unrecovered error.
   bool get hasError => lastError != null;
@@ -266,14 +274,32 @@ class AppController extends ChangeNotifier {
       final outputDir = activeBundle.paths.rootDirectoryPath != 'in_memory'
           ? activeBundle.paths.webpEvidenceDirectoryPath
           : null;
-      evidence = await activeBundle.backend.evidenceProcessor.processAndSave(
-        evidenceId: 'EVID-$nowMs-$seq',
-        rawBytes: bytes,
-        widthPx: 640,
-        heightPx: 480,
-        outputDirectoryPath: outputDir,
-        includeBase64ForSync: true,
-      );
+      final evidenceId = 'EVID-$nowMs-$seq';
+      try {
+        evidence = await activeBundle.backend.evidenceProcessor.processAndSave(
+          evidenceId: evidenceId,
+          rawBytes: bytes,
+          widthPx: 1280,
+          heightPx: 960,
+          quality: 75,
+          maxDimensionPx: 1280,
+          outputDirectoryPath: outputDir,
+          includeBase64ForSync: true,
+        );
+      } on PayloadTooLargeException {
+        // High-res mobile photos that exceed the cap are retried at lower
+        // quality and resolution automatically.
+        evidence = await activeBundle.backend.evidenceProcessor.processAndSave(
+          evidenceId: evidenceId,
+          rawBytes: bytes,
+          widthPx: 800,
+          heightPx: 600,
+          quality: 50,
+          maxDimensionPx: 800,
+          outputDirectoryPath: outputDir,
+          includeBase64ForSync: true,
+        );
+      }
       if (_disposed) return null;
     }
 
@@ -548,6 +574,34 @@ class AppController extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  /// Updates [initialCenter] from live MapLibre user location callbacks
+  /// without forcing a full map reload.
+  void updateLiveLocation(GeoCoordinate coordinate) {
+    if (!coordinate.isValid || _disposed) {
+      return;
+    }
+    initialCenter = coordinate;
+  }
+
+  /// Captures a photo from the device camera or gallery via [photoPicker].
+  ///
+  /// Returns `null` when the user cancels or if capture fails (recording the
+  /// error in [lastPhotoError]).
+  Future<Uint8List?> captureBarrierPhoto({required bool fromCamera}) async {
+    lastPhotoError = null;
+    try {
+      return fromCamera
+          ? await _photoPicker.captureFromCamera()
+          : await _photoPicker.pickFromGallery();
+    } on Object catch (e) {
+      lastPhotoError = e;
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return null;
+    }
   }
 
   /// Resolves a live GNSS coordinate if available, updates [initialCenter], and

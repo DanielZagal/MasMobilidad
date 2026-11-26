@@ -97,6 +97,14 @@ final Uint8List _sampleWebpHeaderBytes = Uint8List.fromList([
   0x56, 0x50, 0x38, 0x20, // VP8
 ]);
 
+class _FakeDevicePhotoPicker implements DevicePhotoPicker {
+  @override
+  Future<Uint8List?> captureFromCamera() async => _sampleWebpHeaderBytes;
+
+  @override
+  Future<Uint8List?> pickFromGallery() async => _sampleWebpHeaderBytes;
+}
+
 Future<AndroidOfflineBackendBundle> _createInMemoryBundle({
   Directory? tempDir,
 }) {
@@ -253,6 +261,7 @@ void main() {
         sourceResolver: PmTilesSourceResolver(
           httpGet: (_) async => '[{"key":"20261126.pmtiles"}]',
         ),
+        photoPicker: _FakeDevicePhotoPicker(),
         currentPositionProvider: () async => const GeoCoordinate(
           latitude: 19.4338,
           longitude: -99.1412,
@@ -272,8 +281,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Open BarrierReportSheet and submit a Category C barrier with WebP.
+      // 1. Tap report button -> enters draggable pin placement mode on map.
       await tester.tap(find.byKey(const Key('open_report_sheet_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pin_placement_marker')), findsOneWidget);
+      expect(find.byKey(const Key('pin_confirm_bar')), findsOneWidget);
+
+      // Confirm pin -> opens BarrierReportSheet bound to pinned coordinates.
+      await tester.tap(find.byKey(const Key('confirm_pin_button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('barrier_report_sheet')), findsOneWidget);
 
@@ -284,8 +299,10 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('attach_webp_toggle')));
-      await tester.pump();
+      // Capture photo via fake camera picker & verify preview/clear controls.
+      await tester.tap(find.byKey(const Key('capture_camera_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('clear_photo_button')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('submit_barrier_button')));
       await tester.pumpAndSettle();
@@ -294,6 +311,7 @@ void main() {
         controller.activeRoutePayload?.category,
         RouteCategory.categoryC,
       );
+      expect(controller.routeReports.first.photoEvidence, isNotNull);
       expect(controller.pendingReportsCount, 1);
 
       final bannerFinder = find.byKey(const Key('route_status_banner'));

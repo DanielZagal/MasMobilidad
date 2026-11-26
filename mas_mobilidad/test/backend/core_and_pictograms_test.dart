@@ -5,7 +5,7 @@ void main() {
   group('Core & Pictograms', () {
     test('BackendConfig defaults match +Movilidad specification', () {
       const config = BackendConfig();
-      expect(config.geminiModel, 'gemini-2.5-flash');
+      expect(config.geminiModel, 'gemini-3.5-flash');
       expect(config.maxPayloadBytes, 15360);
       expect(config.hasGeminiApiKey, isFalse);
 

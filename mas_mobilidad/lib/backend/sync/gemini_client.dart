@@ -48,17 +48,22 @@ abstract interface class GeminiAuditClient {
   Future<RouteAccessibilityPayload> auditRoute(GeminiAuditRequest request);
 }
 
-/// Live REST client targeting Google's `gemini-2.5-flash` `generateContent`
-/// endpoint with strict JSON output mode.
+/// Live REST client targeting Gemini `generateContent` endpoint with header
+/// authentication (`x-goog-api-key`), fallback models, and strict JSON output.
 class GeminiFlashRestClient implements GeminiAuditClient {
   final BackendConfig _config;
   final HttpTransport _httpTransport;
   final PayloadValidator _validator;
+  final List<String> fallbackModels;
 
   GeminiFlashRestClient({
     required BackendConfig config,
     HttpTransport? httpTransport,
     PayloadValidator? validator,
+    this.fallbackModels = const [
+      'gemini-3.5-flash',
+      'gemini-flash-lite-latest',
+    ],
   })  : _config = config,
         _httpTransport = httpTransport ?? const DartIoHttpTransport(),
         _validator =
@@ -77,36 +82,61 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       );
     }
 
-    final uri = Uri.parse(
-      '${_config.geminiBaseUrl}/models/${_config.geminiModel}:generateContent'
-      '?key=${Uri.encodeQueryComponent(_config.geminiApiKey!)}',
-    );
-
-    final requestBody = buildGenerateContentBody(request);
-    final response = await _httpTransport.postJson(
-      uri,
-      requestBody,
-      timeout: _config.requestTimeout,
-    );
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw SyncException(
-        'Gemini API returned HTTP ${response.statusCode}',
-        statusCode: response.statusCode,
-      );
+    final models = <String>[];
+    for (final candidate in [_config.geminiModel, ...fallbackModels]) {
+      final trimmed = candidate.trim();
+      if (trimmed.isNotEmpty && !models.contains(trimmed)) {
+        models.add(trimmed);
+      }
     }
 
-    final payloadText = _extractModelText(response.body);
-    final parsed = RouteAccessibilityPayload.fromJsonString(payloadText);
+    final requestBody = buildGenerateContentBody(request);
+    final headers = {'x-goog-api-key': _config.geminiApiKey!};
+    HttpTransportResponse? lastResponse;
 
-    // Ensure the model response fits the strict < 15 KB wire budget and uses
-    // only registered universal pictogram codes.
-    final compacted = PayloadCompactor.fitWithinBudget(
-      parsed,
-      maxBytes: _config.maxPayloadBytes,
+    for (var i = 0; i < models.length; i++) {
+      final model = models[i];
+      final uri = Uri.parse(
+        '${_config.geminiBaseUrl}/models/$model:generateContent',
+      );
+
+      final response = await _httpTransport.postJson(
+        uri,
+        requestBody,
+        headers: headers,
+        timeout: _config.requestTimeout,
+      );
+      lastResponse = response;
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final payloadText = _extractModelText(response.body);
+        final parsed = RouteAccessibilityPayload.fromJsonString(payloadText);
+
+        // Ensure the model response fits the strict < 15 KB wire budget and uses
+        // only registered universal pictogram codes.
+        final compacted = PayloadCompactor.fitWithinBudget(
+          parsed,
+          maxBytes: _config.maxPayloadBytes,
+        );
+        _validator.validateOrThrow(compacted);
+        return compacted;
+      }
+
+      final hasFallback = i + 1 < models.length;
+      final isFallbackStatus =
+          response.statusCode == 404 || response.statusCode == 503;
+      if (!hasFallback || !isFallbackStatus) {
+        throw SyncException(
+          'Gemini API returned HTTP ${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
+    }
+
+    throw SyncException(
+      'Gemini API returned HTTP ${lastResponse?.statusCode ?? 500}',
+      statusCode: lastResponse?.statusCode,
     );
-    _validator.validateOrThrow(compacted);
-    return compacted;
   }
 
   /// Builds the Gemini `generateContent` JSON request body with multimodal
@@ -194,11 +224,24 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       if (parts == null || parts.isEmpty) {
         throw const SyncException('Gemini candidate contained no parts.');
       }
-      final text = (parts.first as Map)['text'];
-      if (text is! String || text.trim().isEmpty) {
+      String? extractedText;
+      for (final rawPart in parts) {
+        if (rawPart is! Map) {
+          continue;
+        }
+        if (rawPart['thought'] == true) {
+          continue;
+        }
+        final text = rawPart['text'];
+        if (text is String && text.trim().isNotEmpty) {
+          extractedText = text;
+          break;
+        }
+      }
+      if (extractedText == null) {
         throw const SyncException('Gemini candidate text part was empty.');
       }
-      return _stripCodeFences(text.trim());
+      return _stripCodeFences(extractedText.trim());
     } on FormatException catch (e) {
       throw SyncException('Failed to parse Gemini HTTP response JSON', cause: e);
     } on TypeError catch (e) {

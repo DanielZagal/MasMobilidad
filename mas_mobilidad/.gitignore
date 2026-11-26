@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local secrets / dart-define overrides
+dart_defines.local.json
+*.local.json
+.env
+.env.*

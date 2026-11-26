@@ -4,6 +4,76 @@ Reverse-chronological changelog of all verified project iterations (newest versi
 
 ---
 
+## `v0.5.1` — Live Gemini 3.5 Flash REST Integration, Header Auth (`x-goog-api-key`), Fallback & Gitignored Local Dart-Defines
+
+- **Timestamp**: `2026-11-26T17:41:23-06:00`
+
+### Summary
+Upgraded the live Gemini REST integration to use `x-goog-api-key` header authentication (supporting `AQ.` keys without leaking keys in query URLs), switched default model from deprecated `gemini-2.5-flash` (HTTP 404 for new keys) to `gemini-3.5-flash` with automatic `gemini-flash-lite-latest` fallback on HTTP 404/503, filtered out `thought: true` response parts, and wired a gitignored `dart_defines.local.json` workflow plus safe `dart_defines.example.json` template.
+
+### Modules & Files Added or Modified
+- `mas_mobilidad/.gitignore`: added `dart_defines.local.json`, `*.local.json`, `.env`, `.env.*`.
+- Added `mas_mobilidad/dart_defines.example.json` (committed template) and gitignored `mas_mobilidad/dart_defines.local.json` (local only, never committed).
+- `mas_mobilidad/lib/backend/core/app_config.dart`: updated default `geminiModel` to `gemini-3.5-flash` and resolved `GEMINI_MODEL` / `GEMINI_BASE_URL` in `BackendConfig.fromEnvironment()`.
+- `mas_mobilidad/lib/backend/sync/gemini_client.dart`: switched to `x-goog-api-key` header auth, added `fallbackModels` (`gemini-3.5-flash`, `gemini-flash-lite-latest`) on HTTP 404/503, and skipped `thought: true` candidate parts in `_extractModelText`.
+- `mas_mobilidad/test/backend/core_and_pictograms_test.dart` & `mas_mobilidad/test/backend/gemini_and_async_sync_test.dart`: updated default model expectation and added header auth, `AQ.` key, HTTP 503/404 fallback, and `thought: true` filtering tests.
+
+### Key Architectural & Technical Decisions
+- Switched Gemini REST authentication from query parameters to the `x-goog-api-key` HTTP header, supporting `AQ.` keys without leaking credentials in request URLs.
+- Switched default model from deprecated `gemini-2.5-flash` to `gemini-3.5-flash` with automatic fallback via `fallbackModels` (`gemini-3.5-flash`, `gemini-flash-lite-latest`) on HTTP 404/503, and filtered `thought: true` parts in `_extractModelText`.
+- Standardized local secret injection via gitignored `dart_defines.local.json` alongside a committed `dart_defines.example.json` template.
+
+### Verification Results
+- Live endpoint check confirmed `gemini-2.5-flash` returns HTTP 404 while `gemini-3.5-flash` and `gemini-flash-lite-latest` return HTTP 200 on `generativelanguage.googleapis.com/v1beta` with `x-goog-api-key`.
+- `dart.exe analyze` reported zero issues (with final confirmation / re-run in progress).
+- `git check-ignore -v mas_mobilidad/dart_defines.local.json` confirmed local secret file is ignored by git and omitted from `git status --short`.
+
+### Open Next Steps
+- Complete final `dart.exe analyze` / `flutter test` verification in Admin PowerShell and test live `gemini-3.5-flash` multimodal barrier audits on device using `--dart-define-from-file=dart_defines.local.json`.
+
+---
+
+## `v0.5.0` — Draggable Map Pin Placement, Road Halo Markers & Live Android Camera/Gallery WebP Capture
+
+- **Timestamp**: `2026-11-26T17:36:00-06:00`
+
+### Summary
+Fixed real-device barrier placement and camera photo capture on Android, added a two-layer high-contrast MapLibre GeoJSON halo marker so barriers stand out clearly on roads, audited `GEMINI_API_KEY` integration (confirming end-to-end REST wiring with `MockGeminiAuditClient` active until `--dart-define=GEMINI_API_KEY=...` is supplied at build/run time), and mirrored updates to `GitHub\MasMobilidad`.
+
+### Modules & Files Added or Modified
+
+Dependencies & Android/Backend config modified:
+- `mas_mobilidad/pubspec.yaml`: added `image_picker: ^1.2.4` (resolved via `dart pub get`).
+- `mas_mobilidad/android/app/src/main/AndroidManifest.xml`: added `<uses-permission android:name="android.permission.CAMERA" />` and optional `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+- `mas_mobilidad/lib/backend/core/app_config.dart`: increased default `maxEvidenceImageBytes` from `256 * 1024` to `512 * 1024` (512 KB) to accommodate real Android street photos.
+
+Platform, App & Map files added / modified:
+- Added `mas_mobilidad/lib/platform/offline/media/device_photo_picker.dart` (`DevicePhotoPicker`, `ImagePickerDevicePhotoPicker`) and exported via `offline_platform.dart`.
+- Updated `mas_mobilidad/lib/app/app_controller.dart`: added `photoPicker` injection, `lastPhotoError`, `updateLiveLocation`, `captureBarrierPhoto`, and automatic WebP quality retry (`75 -> 50`) on `PayloadTooLargeException`.
+- Updated `mas_mobilidad/lib/app/map_overlay_geojson.dart`: added `barrierHaloLayerId`.
+- Updated `mas_mobilidad/lib/app/widgets/barrier_report_sheet.dart`: added pinned coordinate badge, live camera (`Icons.photo_camera`) and gallery (`Icons.photo_library`) pickers, rounded thumbnail preview, and photo clear button (`Icons.delete_outline`).
+- Updated `mas_mobilidad/lib/app/widgets/bootleg_control_dock.dart`: added `onRequestPinPlacement` callback on `open_report_sheet_button`.
+- Updated `mas_mobilidad/lib/app/icon_map_screen.dart`: added draggable crosshair Pin Placement Mode (`pin_placement_marker`, `pin_confirm_bar`, long-press & tap-to-move, `trackCameraPosition: true`, `onUserLocationUpdated`) and two-layer MapLibre halo + severity circle rendering.
+
+Tests updated:
+- Updated `mas_mobilidad/test/app/app_controller_features_test.dart` and `mas_mobilidad/test/widget_test.dart` covering pin placement mode, camera/gallery capture, and pinned coordinates.
+
+### Key Architectural & Technical Decisions
+- Introduced `DevicePhotoPicker` (`ImagePickerDevicePhotoPicker` backed by `image_picker`) and automatic WebP quality retry (`75 -> 50`) on `PayloadTooLargeException`, raising `maxEvidenceImageBytes` to `512 * 1024` (512 KB) to reliably compress real Android street photos.
+- Added two-layer MapLibre GeoJSON halo + severity circle rendering (`barrierHaloLayerId`) and draggable crosshair Pin Placement Mode (`pin_placement_marker`, `pin_confirm_bar`, long-press & tap-to-move, `trackCameraPosition: true`, `onUserLocationUpdated`) for precise on-road barrier placement.
+- Audited `GEMINI_API_KEY` integration, confirming `GeminiFlashRestClient` is wired end-to-end when `--dart-define=GEMINI_API_KEY=...` is supplied, while safely falling back to `MockGeminiAuditClient` when unset.
+
+### Verification Results
+- `dart.exe analyze` across `mas_mobilidad`: `No issues found!`.
+- `Gemini API Key Auditor` subagent confirmed: no `GEMINI_API_KEY` is currently bundled/set (`MockGeminiAuditClient` active by default), while `GeminiFlashRestClient` is fully wired end-to-end and activated via `flutter run --dart-define=GEMINI_API_KEY=...`.
+- Runtime `flutter test` execution could not run from this non-elevated shell due to Windows ACLs on `C:\Program Files\flutter\bin\cache\engine.stamp` and should be run in Admin PowerShell.
+
+### Open Next Steps
+- Run `flutter test` in Admin PowerShell and test live Android camera/gallery WebP capture, draggable pin placement, and road halo markers on device (supplying `--dart-define=GEMINI_API_KEY=...` to exercise live Gemini Flash audits).
+- Implement an offline `.pmtiles` region download manager in the next iteration.
+
+---
+
 ## `v0.4.0` — Complete Bootleg Icon-Driven Functional Interface & Spanish README
 
 - **Timestamp**: `2026-11-26T16:41:30-06:00`

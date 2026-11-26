@@ -20,10 +20,15 @@ class BootlegControlDock extends StatelessWidget {
   /// Application controller executing reporting, GNSS, P2P, and sync actions.
   final AppController controller;
 
+  /// Optional callback starting draggable map pin placement before opening
+  /// [BarrierReportSheet].
+  final VoidCallback? onRequestPinPlacement;
+
   /// Creates a [BootlegControlDock] bound to [controller].
   const BootlegControlDock({
     super.key,
     required this.controller,
+    this.onRequestPinPlacement,
   });
 
   @override
@@ -62,7 +67,7 @@ class BootlegControlDock extends StatelessWidget {
             IconButton(
               key: const Key('open_report_sheet_button'),
               icon: Icon(Icons.add_alert, color: foreground, size: 26),
-              onPressed: () => _openReportSheet(context),
+              onPressed: onRequestPinPlacement ?? () => _openReportSheet(context),
             ),
             IconButton(
               key: const Key('toggle_trace_button'),

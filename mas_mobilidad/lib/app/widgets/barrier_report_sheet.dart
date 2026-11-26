@@ -1,12 +1,16 @@
 /// Module: app/widgets/barrier_report_sheet.dart
 /// Responsibility: 100% icon-driven modal bottom sheet for submitting
-///   architectural barrier reports with severity, numeric clearance/slope/step
-///   steppers, and optional WebP photographic evidence.
+///   architectural barrier reports at a precise pinned coordinate with
+///   severity, numeric clearance/slope/step steppers, and live Android
+///   camera/gallery photo capture compressed to WebP.
 /// +Movilidad Spec Alignment:
 ///   - Section 2, 4, 5 & 6: Captures standardized barrier & severity
-///     pictograms plus numeric physical measurements without prose text.
+///     pictograms, numeric physical measurements, and real WebP photographic
+///     evidence without prose text.
 /// Verification: Covered by `test/widget_test.dart`.
 library;
+
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
@@ -20,10 +24,16 @@ class BarrierReportSheet extends StatefulWidget {
   /// Application controller receiving submitted barrier reports.
   final AppController controller;
 
+  /// Precise map coordinate chosen via the draggable pin overlay.
+  ///
+  /// Falls back to [AppController.initialCenter] if omitted.
+  final GeoCoordinate? targetCoordinate;
+
   /// Creates a [BarrierReportSheet] bound to [controller].
   const BarrierReportSheet({
     super.key,
     required this.controller,
+    this.targetCoordinate,
   });
 
   @override
@@ -36,8 +46,31 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
   double _clearanceMeters = 1.0;
   double _slopePercent = 4.0;
   double _stepHeightCm = 0.0;
-  bool _attachSampleWebp = false;
+  Uint8List? _capturedPhotoBytes;
+  bool _isCapturingPhoto = false;
   bool _isSubmitting = false;
+
+  GeoCoordinate get _resolvedCoordinate =>
+      widget.targetCoordinate ?? widget.controller.initialCenter;
+
+  Future<void> _pickPhoto({required bool fromCamera}) async {
+    if (_isCapturingPhoto || _isSubmitting) {
+      return;
+    }
+    setState(() => _isCapturingPhoto = true);
+    try {
+      final bytes = await widget.controller.captureBarrierPhoto(
+        fromCamera: fromCamera,
+      );
+      if (mounted && bytes != null) {
+        setState(() => _capturedPhotoBytes = bytes);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCapturingPhoto = false);
+      }
+    }
+  }
 
   Future<void> _submit() async {
     if (_isSubmitting) {
@@ -51,7 +84,8 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
         clearanceMeters: _clearanceMeters,
         slopePercent: _slopePercent > 0 ? _slopePercent : null,
         stepHeightCm: _stepHeightCm > 0 ? _stepHeightCm : null,
-        attachSampleWebpEvidence: _attachSampleWebp,
+        rawPhotoBytes: _capturedPhotoBytes,
+        coordinate: _resolvedCoordinate,
       );
       if (mounted) {
         Navigator.of(context).pop();
@@ -69,6 +103,8 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     final background = Color(palette.backgroundHex);
     final foreground = Color(palette.foregroundHex);
     final optimal = Color(palette.optimalHex);
+    final blocked = Color(palette.blockedHex);
+    final coord = _resolvedCoordinate;
     final barrierCodes = PictogramCatalog.codesInCategory(
       PictogramCategory.barrier,
     );
@@ -99,7 +135,49 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(Icons.add_alert, size: 28, color: foreground),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_alert, size: 28, color: foreground),
+                      const SizedBox(width: 8),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: optimal.withAlpha(24),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: optimal, width: 1.5),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.location_pin,
+                                size: 16,
+                                color: blocked,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${coord.latitude.toStringAsFixed(4)}, '
+                                '${coord.longitude.toStringAsFixed(4)}',
+                                style: TextStyle(
+                                  color: foreground,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   IconButton(
                     icon: Icon(Icons.close, size: 26, color: foreground),
                     onPressed: () => Navigator.of(context).pop(),
@@ -215,28 +293,64 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: _attachSampleWebp
-                          ? optimal.withAlpha(38)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: _attachSampleWebp ? optimal : foreground,
-                        width: _attachSampleWebp ? 3.0 : 1.5,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _PhotoSourceButton(
+                        buttonKey: const Key('capture_camera_button'),
+                        icon: Icons.photo_camera,
+                        palette: palette,
+                        isLoading: _isCapturingPhoto,
+                        isActive: _capturedPhotoBytes != null,
+                        onPressed: _isCapturingPhoto
+                            ? null
+                            : () => _pickPhoto(fromCamera: true),
                       ),
-                    ),
-                    child: IconButton(
-                      key: const Key('attach_webp_toggle'),
-                      icon: Icon(
-                        Icons.add_a_photo,
-                        size: 28,
-                        color: _attachSampleWebp ? optimal : foreground,
+                      const SizedBox(width: 8),
+                      _PhotoSourceButton(
+                        buttonKey: const Key('pick_gallery_button'),
+                        icon: Icons.photo_library,
+                        palette: palette,
+                        isLoading: false,
+                        isActive: false,
+                        onPressed: _isCapturingPhoto
+                            ? null
+                            : () => _pickPhoto(fromCamera: false),
                       ),
-                      onPressed: () => setState(
-                        () => _attachSampleWebp = !_attachSampleWebp,
-                      ),
-                    ),
+                      if (_capturedPhotoBytes != null) ...[
+                        const SizedBox(width: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: optimal, width: 2),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Image.memory(
+                              _capturedPhotoBytes!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Icon(
+                                Icons.photo,
+                                size: 24,
+                                color: optimal,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('clear_photo_button'),
+                          icon: Icon(
+                            Icons.delete_outline,
+                            color: blocked,
+                            size: 24,
+                          ),
+                          onPressed: () =>
+                              setState(() => _capturedPhotoBytes = null),
+                        ),
+                      ],
+                    ],
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -279,6 +393,58 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     return ThemeData.estimateBrightnessForColor(color) == Brightness.dark
         ? Colors.white
         : Colors.black;
+  }
+}
+
+class _PhotoSourceButton extends StatelessWidget {
+  final Key buttonKey;
+  final IconData icon;
+  final AccessibilityPalette palette;
+  final bool isLoading;
+  final bool isActive;
+  final VoidCallback? onPressed;
+
+  const _PhotoSourceButton({
+    required this.buttonKey,
+    required this.icon,
+    required this.palette,
+    required this.isLoading,
+    required this.isActive,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = Color(palette.foregroundHex);
+    final optimal = Color(palette.optimalHex);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isActive ? optimal.withAlpha(38) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isActive ? optimal : foreground,
+          width: isActive ? 3.0 : 1.5,
+        ),
+      ),
+      child: IconButton(
+        key: buttonKey,
+        icon: isLoading
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: optimal,
+                ),
+              )
+            : Icon(
+                icon,
+                size: 26,
+                color: isActive ? optimal : foreground,
+              ),
+        onPressed: onPressed,
+      ),
+    );
   }
 }
 

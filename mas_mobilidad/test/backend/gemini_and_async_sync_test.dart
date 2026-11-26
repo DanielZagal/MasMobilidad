@@ -6,6 +6,10 @@ import 'package:mas_mobilidad/backend/backend.dart';
 class _FakeHttpTransport implements HttpTransport {
   Uri? lastUri;
   Map<String, Object?>? lastBody;
+  Map<String, String>? lastHeaders;
+  final List<Uri> requestedUris = [];
+  List<HttpTransportResponse>? responseQueue;
+  int _queueIndex = 0;
   int nextStatusCode = 200;
   String nextBody = '';
 
@@ -18,6 +22,13 @@ class _FakeHttpTransport implements HttpTransport {
   }) async {
     lastUri = uri;
     lastBody = body;
+    lastHeaders = Map<String, String>.from(headers);
+    requestedUris.add(uri);
+
+    final queue = responseQueue;
+    if (queue != null && _queueIndex < queue.length) {
+      return queue[_queueIndex++];
+    }
     return HttpTransportResponse(statusCode: nextStatusCode, body: nextBody);
   }
 }
@@ -110,7 +121,9 @@ void main() {
 
       expect(result.routeId, 'RUTA-CENTRO-042');
       expect(result.category, RouteCategory.categoryB);
-      expect(fakeHttp.lastUri.toString(), contains('gemini-2.5-flash'));
+      expect(fakeHttp.lastUri.toString(), contains('gemini-3.5-flash'));
+      expect(fakeHttp.lastUri!.queryParameters.containsKey('key'), isFalse);
+      expect(fakeHttp.lastHeaders?['x-goog-api-key'], 'AIzaFake');
 
       final contents = fakeHttp.lastBody!['contents'] as List;
       final parts = (contents.first as Map)['parts'] as List;
@@ -121,11 +134,73 @@ void main() {
       );
     });
 
+    test(
+        'GeminiFlashRestClient uses x-goog-api-key for AQ. keys, falls back on '
+        '503/404, and skips thought parts', () async {
+      final validPayloadJson = jsonEncode({
+        'ruta_id': 'RUTA-AQ-01',
+        'categoria_accesibilidad': 'CATEGORIA_A_OPTIMA',
+        'icono_estado_ruta': 'ICON_VERDE_SILLA_RUEDAS',
+        'puntaje_confianza': 0.95,
+        'perfil_motriz': 'SILLA_DE_RUEDAS',
+        'pictogramas_atributos_ruta': ['ICON_RAMPA_CONTINUA'],
+        'alertas_tramo': <Object>[],
+      });
+
+      final fakeHttp = _FakeHttpTransport()
+        ..responseQueue = [
+          const HttpTransportResponse(
+            statusCode: 503,
+            body: '{"error":{"code":503,"status":"UNAVAILABLE"}}',
+          ),
+          HttpTransportResponse(
+            statusCode: 200,
+            body: jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'thought': true, 'text': 'internal reasoning'},
+                      {'text': validPayloadJson},
+                    ],
+                  },
+                },
+              ],
+            }),
+          ),
+        ];
+
+      final client = GeminiFlashRestClient(
+        config: const BackendConfig(geminiApiKey: 'AQ.FakeTestKey'),
+        httpTransport: fakeHttp,
+      );
+
+      final result = await client.auditRoute(
+        const GeminiAuditRequest(
+          routeId: 'RUTA-AQ-01',
+          profile: MobilityProfile.manualWheelchair,
+          traces: [],
+          reports: [],
+        ),
+      );
+
+      expect(result.routeId, 'RUTA-AQ-01');
+      expect(result.category, RouteCategory.categoryA);
+      expect(fakeHttp.requestedUris.length, 2);
+      expect(fakeHttp.requestedUris[0].toString(), contains('gemini-3.5-flash'));
+      expect(
+        fakeHttp.requestedUris[1].toString(),
+        contains('gemini-flash-lite-latest'),
+      );
+      expect(fakeHttp.lastHeaders?['x-goog-api-key'], 'AQ.FakeTestKey');
+      expect(fakeHttp.lastUri!.queryParameters.containsKey('key'), isFalse);
+    });
+
     test('GeminiFlashRestClient throws SyncException on non-2xx HTTP status',
         () async {
       final fakeHttp = _FakeHttpTransport()
-        ..nextStatusCode = 503
-        ..nextBody = '{"error":"unavailable"}';
+        ..nextStatusCode = 500
+        ..nextBody = '{"error":"internal"}';
 
       final client = GeminiFlashRestClient(
         config: const BackendConfig(geminiApiKey: 'AIzaFake'),
@@ -142,7 +217,7 @@ void main() {
           ),
         ),
         throwsA(
-          isA<SyncException>().having((e) => e.statusCode, 'statusCode', 503),
+          isA<SyncException>().having((e) => e.statusCode, 'statusCode', 500),
         ),
       );
     });

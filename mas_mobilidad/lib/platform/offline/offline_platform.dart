@@ -3,6 +3,7 @@
 library;
 
 export 'android_offline_backend_factory.dart';
+export 'media/device_photo_picker.dart';
 export 'media/flutter_webp_encoder.dart';
 export 'p2p/android_nearby_transport.dart';
 export 'storage/offline_paths.dart';

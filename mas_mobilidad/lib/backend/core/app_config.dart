@@ -45,40 +45,57 @@ class BackendConfig {
   /// Creates a [BackendConfig] with explicit values and safe defaults.
   const BackendConfig({
     this.geminiApiKey,
-    this.geminiModel = 'gemini-2.5-flash',
+    this.geminiModel = 'gemini-3.5-flash',
     this.geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta',
     this.maxPayloadBytes = 15360,
-    this.maxEvidenceImageBytes = 256 * 1024,
+    this.maxEvidenceImageBytes = 512 * 1024,
     this.p2pServiceId = 'com.masmovilidad.p2p',
     this.storageDirectoryPath,
     this.requestTimeout = const Duration(seconds: 20),
   });
 
-  /// Resolves [geminiApiKey] from an explicit override, compile-time
-  /// `--dart-define=GEMINI_API_KEY=...`, or runtime `Platform.environment`.
+  /// Resolves [geminiApiKey], [geminiModel], and [geminiBaseUrl] from an
+  /// explicit override, compile-time `--dart-define`, or `Platform.environment`.
   factory BackendConfig.fromEnvironment({
     String? geminiApiKey,
-    String geminiModel = 'gemini-2.5-flash',
-    String geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta',
+    String? geminiModel,
+    String? geminiBaseUrl,
     int maxPayloadBytes = 15360,
-    int maxEvidenceImageBytes = 256 * 1024,
+    int maxEvidenceImageBytes = 512 * 1024,
     String p2pServiceId = 'com.masmovilidad.p2p',
     String? storageDirectoryPath,
     Duration requestTimeout = const Duration(seconds: 20),
   }) {
     const dartDefineKey = String.fromEnvironment('GEMINI_API_KEY');
+    const dartDefineModel = String.fromEnvironment('GEMINI_MODEL');
+    const dartDefineBaseUrl = String.fromEnvironment('GEMINI_BASE_URL');
+
     final envKey = Platform.environment['GEMINI_API_KEY'];
+    final envModel = Platform.environment['GEMINI_MODEL'];
+    final envBaseUrl = Platform.environment['GEMINI_BASE_URL'];
 
     final resolvedKey = _firstNonBlank([
       geminiApiKey,
       dartDefineKey,
       envKey,
     ]);
+    final resolvedModel = _firstNonBlank([
+          geminiModel,
+          dartDefineModel,
+          envModel,
+        ]) ??
+        'gemini-3.5-flash';
+    final resolvedBaseUrl = _firstNonBlank([
+          geminiBaseUrl,
+          dartDefineBaseUrl,
+          envBaseUrl,
+        ]) ??
+        'https://generativelanguage.googleapis.com/v1beta';
 
     return BackendConfig(
       geminiApiKey: resolvedKey,
-      geminiModel: geminiModel,
-      geminiBaseUrl: geminiBaseUrl,
+      geminiModel: resolvedModel,
+      geminiBaseUrl: resolvedBaseUrl,
       maxPayloadBytes: maxPayloadBytes,
       maxEvidenceImageBytes: maxEvidenceImageBytes,
       p2pServiceId: p2pServiceId,
