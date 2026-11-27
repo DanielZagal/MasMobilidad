@@ -2,9 +2,10 @@
 /// Responsibility: Builds high-contrast Material 3 themes derived from
 ///   [AccessibilityPalette] for colorblind-safe, icon-driven +Movilidad UI.
 /// +Movilidad Spec Alignment:
-///   - Section 5: Pairs high-contrast luminance tokens with distinct borders
+///   - Section 4 & 5: Pairs high-contrast luminance tokens with distinct borders
 ///     across Universal Default, Protanopia/Deuteranopia, Tritanopia, and
-///     Achromatopsia palettes.
+///     Achromatopsia palettes while preserving crisp contrast on low/mid-range
+///     Android screens.
 /// Verification: Covered by `test/widget_test.dart`.
 library;
 
@@ -49,6 +50,11 @@ abstract final class MasMobilidadTheme {
           padding: const EdgeInsets.all(10),
         ),
       ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        modalBarrierColor: foreground.withAlpha(110),
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: optimal,
         circularTrackColor: foreground.withAlpha(32),
@@ -56,6 +62,10 @@ abstract final class MasMobilidadTheme {
       dividerColor: foreground,
     );
   }
+
+  /// Returns black or white foreground ink with maximum luminance contrast
+  /// against [color].
+  static Color contrastOn(Color color) => _contrastOn(color);
 
   static Color _contrastOn(Color color) {
     return ThemeData.estimateBrightnessForColor(color) == Brightness.dark
