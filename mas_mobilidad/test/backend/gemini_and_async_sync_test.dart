@@ -351,5 +351,57 @@ void main() {
       expect(peerPayload!.category, RouteCategory.categoryC);
       expect(peerPayload.utf8ByteSize, lessThan(15360));
     });
+
+    test(
+        'SimulatedGeminiAuditClient reproduces live audits and photo '
+        'verification without HTTP calls', () async {
+      final fakeHttp = _FakeHttpTransport();
+      final client = GeminiClientFactory.create(
+        const BackendConfig(
+          simulateGemini: true,
+          simulatedGeminiLatency: Duration.zero,
+        ),
+        httpTransport: fakeHttp,
+      );
+
+      expect(client, isA<SimulatedGeminiAuditClient>());
+      expect(client.isLiveMode, isTrue);
+
+      final verification = await client.verifyBarrierPhoto(
+        selectedBarrierIconCode: PictogramCatalog.iconEscalonSinRampa,
+        imageBase64: 'UklGRgAAAFdFQlA=',
+      );
+      expect(verification.matchesSelectedBarrier, isTrue);
+      expect(
+        verification.detectedBarrierIconCode,
+        PictogramCatalog.iconEscalonSinRampa,
+      );
+      expect(verification.usedLiveGemini, isTrue);
+      expect(verification.confidence, inInclusiveRange(0.86, 0.97));
+
+      final audit = await client.auditRoute(
+        const GeminiAuditRequest(
+          routeId: 'RUTA-SIM-01',
+          profile: MobilityProfile.manualWheelchair,
+          traces: [],
+          reports: [
+            BarrierReport(
+              reportId: 'REP-SIM-1',
+              routeId: 'RUTA-SIM-01',
+              coordinate: GeoCoordinate(latitude: 19.435, longitude: -99.142),
+              barrierIconCode: PictogramCatalog.iconBanquetaCerrada,
+              severityIconCode: PictogramCatalog.iconBloqueoRojo,
+              profile: MobilityProfile.manualWheelchair,
+              estimatedClearanceMeters: 0.0,
+              createdAtEpochMs: 1700000000000,
+            ),
+          ],
+        ),
+      );
+      expect(audit.routeId, 'RUTA-SIM-01');
+      expect(audit.category, RouteCategory.categoryC);
+      expect(audit.utf8ByteSize, lessThan(15360));
+      expect(fakeHttp.requestedUris, isEmpty);
+    });
   });
 }

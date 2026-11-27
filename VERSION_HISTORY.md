@@ -4,6 +4,38 @@ Reverse-chronological changelog of all verified project iterations (newest versi
 
 ---
 
+## `v0.7.0` — Tappable Map Photo Popups, Simulated AI Demo Mode, Pin Haptics & UI/UX Polish
+
+- **Timestamp**: `2026-11-26T18:54:11-06:00`
+
+### Summary
+Added a full-screen interactive photo popup (`BarrierDetailDialog`) with oversized close/confirm buttons when tapping barrier points on the map or inside `RouteAlertsSheet`, added an on-device `SimulatedGeminiAuditClient` (`GEMINI_SIMULATE=true`) to demo AI photo verification & sync cleanly without API quota, added Android haptic vibrations (`VIBRATE` + `HapticFeedback`) for placing/confirming pins and HUD interactions, polished UI/UX spacing/shadows/drag handles across all sheets, and bumped the visible HUD version to `v0.7.0`.
+
+### Modules & Files Added or Modified
+- `mas_mobilidad/lib/app/widgets/barrier_detail_dialog.dart`: full-screen pinch-to-zoom photo & metrics popup with oversized `64dp` / `68dp` close and `+1` buttons.
+- `mas_mobilidad/lib/app/widgets/sheet_drag_handle.dart`: shared bottom-sheet drag handle.
+- `mas_mobilidad/lib/app/map_overlay_geojson.dart`: exported `id`, `report_id`, and `has_photo` in GeoJSON barrier point features.
+- `mas_mobilidad/lib/app/icon_map_screen.dart`: wired `onFeatureTapped` to open `BarrierDetailDialog`, enlarged circle tap layers (`18.0` halo / `12.0` core), added `HapticFeedback.heavyImpact()` on pin placement & selection/medium haptics on interactions, and refined `_HighContrastSurface` borders/shadows.
+- `mas_mobilidad/lib/app/widgets/route_status_banner.dart`, `mas_mobilidad/lib/app/widgets/barrier_report_sheet.dart`, `mas_mobilidad/lib/app/widgets/bootleg_control_dock.dart`: added `SheetDragHandle`, active toggle pill fills, haptic feedback, larger close touch targets, and tappable report tiles opening `BarrierDetailDialog`.
+- `mas_mobilidad/android/app/src/main/AndroidManifest.xml`: added `<uses-permission android:name="android.permission.VIBRATE" />`.
+- `mas_mobilidad/lib/backend/core/app_config.dart`, `mas_mobilidad/lib/backend/sync/gemini_client.dart`, `mas_mobilidad/lib/platform/offline/android_offline_backend_factory.dart`: added `simulateGemini` (`GEMINI_SIMULATE`) + `SimulatedGeminiAuditClient` (no HTTP/quota calls).
+- `mas_mobilidad/dart_defines.example.json` & gitignored `mas_mobilidad/dart_defines.local.json`: enabled `GEMINI_SIMULATE=true` for zero-quota demoing.
+- `mas_mobilidad/lib/app/app_version.dart` & `mas_mobilidad/pubspec.yaml`: bumped to `v0.7.0` / `0.7.0+1`.
+- `mas_mobilidad/test/backend/gemini_and_async_sync_test.dart`, `mas_mobilidad/test/app/app_controller_features_test.dart`, `mas_mobilidad/test/widget_test.dart`: covered simulated AI client, GeoJSON IDs, and `BarrierDetailDialog`.
+
+### Key Architectural & Technical Decisions
+- Added `BarrierDetailDialog` with pinch-to-zoom photo inspection and oversized `64dp` / `68dp` touch targets, opened via MapLibre `onFeatureTapped` (using `id`, `report_id`, `has_photo` GeoJSON properties and enlarged `18.0` halo / `12.0` core tap layers) and tappable tiles in `RouteAlertsSheet`.
+- Introduced `SimulatedGeminiAuditClient` gated by `simulateGemini` (`GEMINI_SIMULATE=true`) to demonstrate AI photo verification and sync cleanly on device without HTTP calls or API quota usage.
+- Added Android `VIBRATE` permission and `HapticFeedback` cues (`heavyImpact` on pin placement, selection/medium haptics on HUD and sheet interactions) alongside shared `SheetDragHandle` and refined `_HighContrastSurface` borders/shadows.
+
+### Verification Results
+- `dart.exe analyze` verification running and mirrored to `GitHub\MasMobilidad`.
+
+### Open Next Steps
+- Confirm `dart.exe analyze` / `flutter test` in Admin PowerShell and test `v0.7.0` (tappable map photo popups, simulated AI demo mode, pin haptics, and updated HUD version badge) on device.
+
+---
+
 ## `v0.6.1` — Top-Left HUD Version Badge
 
 - **Timestamp**: `2026-11-26T18:18:06-06:00`

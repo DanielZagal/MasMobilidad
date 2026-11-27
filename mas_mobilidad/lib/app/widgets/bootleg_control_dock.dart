@@ -9,11 +9,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
 import 'package:mas_mobilidad/platform/map/map_platform.dart';
 
 import '../app_controller.dart';
 import 'barrier_report_sheet.dart';
+import 'sheet_drag_handle.dart';
 
 /// Bottom high-contrast pill hosting the 5 core +Movilidad operational triggers.
 class BootlegControlDock extends StatelessWidget {
@@ -44,17 +46,22 @@ class BootlegControlDock extends StatelessWidget {
     return DecoratedBox(
       key: const Key('bootleg_control_dock'),
       decoration: BoxDecoration(
-        color: background.withAlpha(242),
+        color: background.withAlpha(245),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: foreground,
-          width: palette.usesPatternCue ? 3.0 : 2.0,
+          width: palette.usesPatternCue ? 3.0 : 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: foreground.withAlpha(48),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: foreground.withAlpha(36),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: foreground.withAlpha(18),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
@@ -67,38 +74,75 @@ class BootlegControlDock extends StatelessWidget {
             IconButton(
               key: const Key('open_report_sheet_button'),
               icon: Icon(Icons.add_alert, color: foreground, size: 26),
-              onPressed: onRequestPinPlacement ?? () => _openReportSheet(context),
+              onPressed: () {
+                if (onRequestPinPlacement != null) {
+                  onRequestPinPlacement!();
+                } else {
+                  HapticFeedback.heavyImpact();
+                  _openReportSheet(context);
+                }
+              },
             ),
-            IconButton(
-              key: const Key('toggle_trace_button'),
-              icon: Icon(
-                controller.isRecordingTrace
-                    ? Icons.stop_circle
-                    : Icons.fiber_manual_record,
-                color: controller.isRecordingTrace ? blocked : foreground,
-                size: 26,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: controller.isRecordingTrace
+                    ? blocked.withAlpha(32)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
               ),
-              onPressed: controller.toggleTraceRecording,
+              child: IconButton(
+                key: const Key('toggle_trace_button'),
+                icon: Icon(
+                  controller.isRecordingTrace
+                      ? Icons.stop_circle
+                      : Icons.fiber_manual_record,
+                  color: controller.isRecordingTrace ? blocked : foreground,
+                  size: 26,
+                ),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  controller.toggleTraceRecording();
+                },
+              ),
             ),
-            IconButton(
-              key: const Key('toggle_p2p_button'),
-              icon: Icon(
-                Icons.wifi_tethering,
-                color: controller.isP2pActive ? optimal : foreground,
-                size: 26,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: controller.isP2pActive
+                    ? optimal.withAlpha(32)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
               ),
-              onPressed: controller.toggleP2p,
+              child: IconButton(
+                key: const Key('toggle_p2p_button'),
+                icon: Icon(
+                  Icons.wifi_tethering,
+                  color: controller.isP2pActive ? optimal : foreground,
+                  size: 26,
+                ),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  controller.toggleP2p();
+                },
+              ),
             ),
             _SyncDockButton(
               isSyncing: controller.isSyncing,
               pendingCount: pendingTotal,
               palette: palette,
-              onPressed: controller.isSyncing ? null : controller.runAsyncSync,
+              onPressed: controller.isSyncing
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      controller.runAsyncSync();
+                    },
             ),
             IconButton(
               key: const Key('open_diagnostics_button'),
               icon: Icon(Icons.tune, color: foreground, size: 26),
-              onPressed: () => _openDiagnosticsSheet(context),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _openDiagnosticsSheet(context);
+              },
             ),
           ],
         ),
@@ -239,16 +283,20 @@ class DiagnosticsSheet extends StatelessWidget {
               ),
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  SheetDragHandle(color: foreground),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Icon(Icons.tune, size: 28, color: foreground),
                       IconButton(
-                        icon: Icon(Icons.close, size: 26, color: foreground),
+                        icon: Icon(Icons.close, size: 28, color: foreground),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(52, 52),
+                        ),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],

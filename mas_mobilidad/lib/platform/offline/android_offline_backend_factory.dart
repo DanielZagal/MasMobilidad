@@ -64,6 +64,8 @@ abstract final class AndroidOfflineBackendFactory {
       p2pServiceId: baseConfig.p2pServiceId,
       storageDirectoryPath: resolvedPaths.rootDirectoryPath,
       requestTimeout: baseConfig.requestTimeout,
+      simulateGemini: baseConfig.simulateGemini,
+      simulatedGeminiLatency: baseConfig.simulatedGeminiLatency,
     );
 
     final sqliteStore = await SqliteLocalStore.open(

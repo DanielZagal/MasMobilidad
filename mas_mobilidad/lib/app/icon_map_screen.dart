@@ -9,8 +9,10 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
 import 'package:mas_mobilidad/platform/map/map_platform.dart';
@@ -18,6 +20,7 @@ import 'package:mas_mobilidad/platform/map/map_platform.dart';
 import 'app_controller.dart';
 import 'app_version.dart';
 import 'map_overlay_geojson.dart';
+import 'widgets/barrier_detail_dialog.dart';
 import 'widgets/barrier_report_sheet.dart';
 import 'widgets/bootleg_control_dock.dart';
 import 'widgets/pictogram_badge.dart';
@@ -84,6 +87,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
 
   @override
   void dispose() {
+    _mapController?.onFeatureTapped.remove(_handleFeatureTapped);
     widget.controller.removeListener(_handleControllerChanged);
     super.dispose();
   }
@@ -95,7 +99,64 @@ class _IconMapScreenState extends State<IconMapScreen> {
   }
 
   void _handleMapCreated(MapLibreMapController mapController) {
+    _mapController?.onFeatureTapped.remove(_handleFeatureTapped);
     _mapController = mapController;
+    mapController.onFeatureTapped.add(_handleFeatureTapped);
+  }
+
+  void _handleFeatureTapped(
+    Point<double> point,
+    LatLng coordinates,
+    String id,
+    String layerId,
+    Annotation? annotation,
+  ) {
+    if (_isPickingLocation || !mounted) {
+      return;
+    }
+    if (layerId != MapOverlayGeoJsonBuilder.barrierLayerId &&
+        layerId != MapOverlayGeoJsonBuilder.barrierHaloLayerId) {
+      return;
+    }
+
+    final match = _findTappedReport(id, coordinates);
+    if (match != null) {
+      unawaited(
+        showBarrierDetailDialog(
+          context: context,
+          controller: widget.controller,
+          report: match,
+        ),
+      );
+    }
+  }
+
+  BarrierReport? _findTappedReport(String featureId, LatLng coordinates) {
+    final reports = widget.controller.routeReports;
+    for (final report in reports) {
+      if (report.reportId == featureId &&
+          report.syncStatus != SyncStatus.rejectedByAudit) {
+        return report;
+      }
+    }
+
+    BarrierReport? nearest;
+    var bestDistance = double.infinity;
+    final tapped = GeoCoordinate(
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+    );
+    for (final report in reports) {
+      if (report.syncStatus == SyncStatus.rejectedByAudit) {
+        continue;
+      }
+      final dist = report.coordinate.distanceToMeters(tapped);
+      if (dist <= 50.0 && dist < bestDistance) {
+        bestDistance = dist;
+        nearest = report;
+      }
+    }
+    return nearest;
   }
 
   void _handleStyleLoaded() {
@@ -137,10 +198,10 @@ class _IconMapScreenState extends State<IconMapScreen> {
             MapOverlayGeoJsonBuilder.barrierSourceId,
             MapOverlayGeoJsonBuilder.barrierHaloLayerId,
             CircleLayerProperties(
-              circleRadius: 15.0,
+              circleRadius: 18.0,
               circleColor:
                   MapOverlayGeoJsonBuilder.toCssHex(palette.backgroundHex),
-              circleOpacity: 0.92,
+              circleOpacity: 0.94,
               circleStrokeColor:
                   MapOverlayGeoJsonBuilder.toCssHex(palette.foregroundHex),
               circleStrokeWidth: 2.0,
@@ -150,7 +211,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
             MapOverlayGeoJsonBuilder.barrierSourceId,
             MapOverlayGeoJsonBuilder.barrierLayerId,
             CircleLayerProperties(
-              circleRadius: 10.0,
+              circleRadius: 12.0,
               circleColor: const ['get', 'color'],
               circleStrokeColor:
                   MapOverlayGeoJsonBuilder.toCssHex(palette.foregroundHex),
@@ -173,14 +234,17 @@ class _IconMapScreenState extends State<IconMapScreen> {
   }
 
   Future<void> _zoomIn() async {
+    unawaited(HapticFeedback.selectionClick());
     await _mapController?.animateCamera(CameraUpdate.zoomIn());
   }
 
   Future<void> _zoomOut() async {
+    unawaited(HapticFeedback.selectionClick());
     await _mapController?.animateCamera(CameraUpdate.zoomOut());
   }
 
   Future<void> _recenter() async {
+    unawaited(HapticFeedback.selectionClick());
     final resolved = await widget.controller.resolveCurrentLocation();
     if (!mounted) {
       return;
@@ -204,6 +268,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
   }
 
   void _startPinPlacement({GeoCoordinate? initialTarget}) {
+    unawaited(HapticFeedback.heavyImpact());
     final seed = initialTarget ??
         _latestCameraCenter ??
         widget.controller.initialCenter;
@@ -215,6 +280,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
   }
 
   void _cancelPinPlacement() {
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       _isPickingLocation = false;
       _isCameraDragging = false;
@@ -223,6 +289,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
   }
 
   Future<void> _confirmPinAndOpenSheet() async {
+    unawaited(HapticFeedback.mediumImpact());
     final cameraTarget = _mapController?.cameraPosition?.target;
     final selectedCoord = cameraTarget != null
         ? GeoCoordinate(
@@ -307,7 +374,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
                   Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 70),
+                      padding: const EdgeInsets.only(top: 68),
                       child: RouteStatusBanner(controller: controller),
                     ),
                   ),
@@ -399,6 +466,7 @@ class _IconMapScreenState extends State<IconMapScreen> {
         if (!_isPickingLocation) {
           return;
         }
+        unawaited(HapticFeedback.selectionClick());
         final coord = GeoCoordinate(
           latitude: target.latitude,
           longitude: target.longitude,
@@ -642,7 +710,10 @@ class _IconMapScreenState extends State<IconMapScreen> {
                 color: Color(palette.optimalHex),
                 size: 28,
               ),
-              onPressed: controller.cycleMobilityProfile,
+              onPressed: () {
+                unawaited(HapticFeedback.selectionClick());
+                controller.cycleMobilityProfile();
+              },
             ),
           ),
         ],
@@ -667,7 +738,10 @@ class _IconMapScreenState extends State<IconMapScreen> {
             color: Color(palette.foregroundHex),
             size: 28,
           ),
-          onPressed: controller.cycleColorVisionMode,
+          onPressed: () {
+            unawaited(HapticFeedback.selectionClick());
+            controller.cycleColorVisionMode();
+          },
         ),
       ),
     );
@@ -726,17 +800,22 @@ class _HighContrastSurface extends StatelessWidget {
     final foreground = Color(palette.foregroundHex);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: background.withAlpha(242),
-        borderRadius: BorderRadius.circular(18),
+        color: background.withAlpha(245),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: foreground,
-          width: palette.usesPatternCue ? 3.0 : 2.0,
+          width: palette.usesPatternCue ? 3.0 : 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: foreground.withAlpha(48),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: foreground.withAlpha(36),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: foreground.withAlpha(18),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),

@@ -9,10 +9,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
 
 import '../app_controller.dart';
+import 'barrier_detail_dialog.dart';
 import 'pictogram_badge.dart';
+import 'sheet_drag_handle.dart';
 
 /// Top-center compact high-contrast banner summarizing the active route
 /// accessibility payload and opening [RouteAlertsSheet] on tap.
@@ -197,10 +200,11 @@ class RouteAlertsSheet extends StatelessWidget {
                 width: palette.usesPatternCue ? 3.5 : 2.5,
               ),
             ),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                SheetDragHandle(color: foreground),
                 _SheetHeaderRow(
                   leadingIcon: Icons.report,
                   count: reports.length,
@@ -228,9 +232,17 @@ class RouteAlertsSheet extends StatelessWidget {
                       itemBuilder: (context, index) => _BarrierReportTile(
                         report: reports[index],
                         palette: palette,
-                        onConfirm: () => controller.confirmBarrierReport(
-                          reports[index].reportId,
+                        onTap: () => showBarrierDetailDialog(
+                          context: context,
+                          controller: controller,
+                          report: reports[index],
                         ),
+                        onConfirm: () {
+                          HapticFeedback.selectionClick();
+                          controller.confirmBarrierReport(
+                            reports[index].reportId,
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -246,11 +258,13 @@ class RouteAlertsSheet extends StatelessWidget {
 class _BarrierReportTile extends StatelessWidget {
   final BarrierReport report;
   final AccessibilityPalette palette;
+  final VoidCallback onTap;
   final VoidCallback onConfirm;
 
   const _BarrierReportTile({
     required this.report,
     required this.palette,
+    required this.onTap,
     required this.onConfirm,
   });
 
@@ -261,74 +275,82 @@ class _BarrierReportTile extends StatelessWidget {
       report.severityIconCode,
     );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('report_tile_${report.reportId}'),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: foreground,
-          width: palette.usesPatternCue ? 2.5 : 1.5,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: [
-            PictogramBadge(
-              icon: PictogramIconMapper.iconForCode(report.barrierIconCode),
-              category: category,
-              palette: palette,
-              size: 40,
-              iconSize: 22,
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: foreground.withAlpha(180),
+              width: palette.usesPatternCue ? 2.5 : 1.5,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _IconMetric(
-                    icon: Icons.swap_horiz,
-                    value:
-                        '${report.estimatedClearanceMeters.toStringAsFixed(1)}m',
-                    color: foreground,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                PictogramBadge(
+                  icon: PictogramIconMapper.iconForCode(report.barrierIconCode),
+                  category: category,
+                  palette: palette,
+                  size: 40,
+                  iconSize: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _IconMetric(
+                        icon: Icons.swap_horiz,
+                        value:
+                            '${report.estimatedClearanceMeters.toStringAsFixed(1)}m',
+                        color: foreground,
+                      ),
+                      if (report.slopePercent != null)
+                        _IconMetric(
+                          icon: Icons.trending_up,
+                          value: '${report.slopePercent!.round()}%',
+                          color: foreground,
+                        ),
+                      if (report.stepHeightCm != null)
+                        _IconMetric(
+                          icon: Icons.stairs,
+                          value: '${report.stepHeightCm!.round()}cm',
+                          color: foreground,
+                        ),
+                      _IconMetric(
+                        icon: Icons.group,
+                        value: '${report.confirmationsCount}',
+                        color: foreground,
+                      ),
+                      if (report.photoEvidence != null)
+                        Icon(
+                          Icons.photo_camera,
+                          size: 20,
+                          color: Color(palette.optimalHex),
+                        ),
+                    ],
                   ),
-                  if (report.slopePercent != null)
-                    _IconMetric(
-                      icon: Icons.trending_up,
-                      value: '${report.slopePercent!.round()}%',
-                      color: foreground,
-                    ),
-                  if (report.stepHeightCm != null)
-                    _IconMetric(
-                      icon: Icons.stairs,
-                      value: '${report.stepHeightCm!.round()}cm',
-                      color: foreground,
-                    ),
-                  _IconMetric(
-                    icon: Icons.group,
-                    value: '${report.confirmationsCount}',
-                    color: foreground,
+                ),
+                IconButton(
+                  key: Key('confirm_report_${report.reportId}'),
+                  icon: Icon(
+                    Icons.thumb_up_alt_outlined,
+                    color: Color(palette.optimalHex),
+                    size: 24,
                   ),
-                  if (report.photoEvidence != null)
-                    Icon(
-                      Icons.photo_camera,
-                      size: 20,
-                      color: Color(palette.optimalHex),
-                    ),
-                ],
-              ),
+                  onPressed: onConfirm,
+                ),
+              ],
             ),
-            IconButton(
-              key: Key('confirm_report_${report.reportId}'),
-              icon: Icon(
-                Icons.thumb_up_alt_outlined,
-                color: Color(palette.optimalHex),
-                size: 24,
-              ),
-              onPressed: onConfirm,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -363,7 +385,8 @@ class _SheetHeaderRow extends StatelessWidget {
           ],
         ),
         IconButton(
-          icon: Icon(Icons.close, color: foreground, size: 26),
+          icon: Icon(Icons.close, color: foreground, size: 28),
+          style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
           onPressed: onClose,
         ),
       ],

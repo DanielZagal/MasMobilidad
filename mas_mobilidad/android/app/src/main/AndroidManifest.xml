@@ -9,6 +9,9 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <!-- Haptic feedback when placing and confirming barrier pins -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Offline GNSS / pedestrian telemetry -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

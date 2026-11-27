@@ -339,6 +339,23 @@ void main() {
       expect(find.byIcon(Icons.photo_camera), findsOneWidget);
 
       final reportId = controller.routeReports.first.reportId;
+      await tester.tap(find.byKey(Key('report_tile_$reportId')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barrier_detail_dialog')), findsOneWidget);
+      expect(find.byKey(const Key('barrier_detail_photo')), findsOneWidget);
+      expect(
+        find.byKey(const Key('barrier_detail_close_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('barrier_detail_close_top_button')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('barrier_detail_close_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barrier_detail_dialog')), findsNothing);
+
       await tester.tap(find.byKey(Key('confirm_report_$reportId')));
       await tester.pumpAndSettle();
       expect(controller.routeReports.first.confirmationsCount, 2);

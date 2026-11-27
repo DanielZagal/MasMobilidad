@@ -263,8 +263,11 @@ void main() {
         final first = features[0] as Map<String, Object?>;
         final firstGeometry = first['geometry'] as Map<String, Object?>;
         final firstProps = first['properties'] as Map<String, Object?>;
+        expect(first['id'], 'r-blocked');
         expect(firstGeometry['type'], 'Point');
         expect(firstGeometry['coordinates'], [-99.1332, 19.4326]);
+        expect(firstProps['report_id'], 'r-blocked');
+        expect(firstProps['has_photo'], isFalse);
         expect(firstProps['color'], '#7A1C32');
         expect(firstProps['severity'], PictogramCatalog.iconBloqueoRojo);
         expect(firstProps['icon'], PictogramCatalog.iconBanquetaCerrada);

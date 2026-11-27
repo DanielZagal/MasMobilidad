@@ -42,6 +42,15 @@ class BackendConfig {
   /// HTTP timeout applied to remote Gemini audit requests.
   final Duration requestTimeout;
 
+  /// When `true`, [GeminiClientFactory] returns a [SimulatedGeminiAuditClient]
+  /// that reproduces the live AI flow on-device without consuming API quota.
+  ///
+  /// Enabled at build time with `--dart-define=GEMINI_SIMULATE=true`.
+  final bool simulateGemini;
+
+  /// Artificial network-like latency applied by [SimulatedGeminiAuditClient].
+  final Duration simulatedGeminiLatency;
+
   /// Creates a [BackendConfig] with explicit values and safe defaults.
   const BackendConfig({
     this.geminiApiKey,
@@ -52,6 +61,8 @@ class BackendConfig {
     this.p2pServiceId = 'com.masmovilidad.p2p',
     this.storageDirectoryPath,
     this.requestTimeout = const Duration(seconds: 45),
+    this.simulateGemini = false,
+    this.simulatedGeminiLatency = const Duration(milliseconds: 1400),
   });
 
   /// Resolves [geminiApiKey], [geminiModel], and [geminiBaseUrl] from an
@@ -65,7 +76,15 @@ class BackendConfig {
     String p2pServiceId = 'com.masmovilidad.p2p',
     String? storageDirectoryPath,
     Duration requestTimeout = const Duration(seconds: 45),
+    bool? simulateGemini,
+    Duration simulatedGeminiLatency = const Duration(milliseconds: 1400),
   }) {
+    const dartDefineSimulate = bool.fromEnvironment('GEMINI_SIMULATE');
+    final envSimulate =
+        Platform.environment['GEMINI_SIMULATE']?.trim().toLowerCase() == 'true';
+    final resolvedSimulate =
+        simulateGemini ?? (dartDefineSimulate || envSimulate);
+
     const dartDefineKey = String.fromEnvironment('GEMINI_API_KEY');
     const dartDefineModel = String.fromEnvironment('GEMINI_MODEL');
     const dartDefineBaseUrl = String.fromEnvironment('GEMINI_BASE_URL');
@@ -101,6 +120,8 @@ class BackendConfig {
       p2pServiceId: p2pServiceId,
       storageDirectoryPath: storageDirectoryPath,
       requestTimeout: requestTimeout,
+      simulateGemini: resolvedSimulate,
+      simulatedGeminiLatency: simulatedGeminiLatency,
     );
   }
 

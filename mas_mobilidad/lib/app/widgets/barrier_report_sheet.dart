@@ -10,13 +10,13 @@
 /// Verification: Covered by `test/widget_test.dart`.
 library;
 
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
 
 import '../app_controller.dart';
 import 'pictogram_badge.dart';
+import 'sheet_drag_handle.dart';
 
 /// Modal bottom sheet enabling icon-only citizen reporting of architectural
 /// barriers along the active pedestrian route.
@@ -109,6 +109,7 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     if (_isSubmitting) {
       return;
     }
+    HapticFeedback.mediumImpact();
     setState(() => _isSubmitting = true);
     try {
       await widget.controller.submitBarrierReport(
@@ -160,11 +161,12 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
           ),
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SheetDragHandle(color: foreground),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -212,7 +214,10 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                     ],
                   ),
                   IconButton(
-                    icon: Icon(Icons.close, size: 26, color: foreground),
+                    icon: Icon(Icons.close, size: 28, color: foreground),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(52, 52),
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -235,6 +240,7 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                         color: foreground,
                       ),
                       onTap: () {
+                        HapticFeedback.selectionClick();
                         setState(() => _selectedBarrierCode = code);
                         if (_capturedPhotoBytes != null) {
                           _verifyCapturedPhoto();
@@ -263,7 +269,10 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                         size: 34,
                         iconSize: 18,
                       ),
-                      onTap: () => setState(() => _selectedSeverityCode = code),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedSeverityCode = code);
+                      },
                     ),
                     const SizedBox(width: 10),
                   ],

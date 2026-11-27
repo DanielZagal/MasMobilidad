@@ -25,9 +25,15 @@ abstract final class MapOverlayGeoJsonBuilder {
   static String toCssHex(int argbHex) =>
       '#${(argbHex & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
+  /// Feature id assigned to payload segment alert [index] (no local report).
+  static String alertFeatureId(int index) => 'alert_$index';
+
   /// Builds a GeoJSON `FeatureCollection` of `Point` features for active
   /// [reports], falling back to [payload] segment alerts when [reports] is
   /// empty.
+  ///
+  /// Report features use the report id as GeoJSON feature `id` (also exposed
+  /// as `report_id`) so MapLibre feature taps can open the barrier detail.
   static Map<String, Object?> buildBarrierFeatureCollection({
     required List<BarrierReport> reports,
     required RouteAccessibilityPayload? payload,
@@ -42,6 +48,9 @@ abstract final class MapOverlayGeoJsonBuilder {
         }
         features.add(
           _buildPointFeature(
+            featureId: report.reportId,
+            reportId: report.reportId,
+            hasPhoto: report.photoEvidence != null,
             coordinate: report.coordinate,
             barrierIconCode: report.barrierIconCode,
             severityIconCode: report.severityIconCode,
@@ -51,9 +60,13 @@ abstract final class MapOverlayGeoJsonBuilder {
         );
       }
     } else if (payload != null) {
-      for (final alert in payload.segmentAlerts) {
+      for (var i = 0; i < payload.segmentAlerts.length; i++) {
+        final alert = payload.segmentAlerts[i];
         features.add(
           _buildPointFeature(
+            featureId: alertFeatureId(i),
+            reportId: null,
+            hasPhoto: false,
             coordinate: alert.coordinate,
             barrierIconCode: alert.barrierIconCode,
             severityIconCode: alert.severityIconCode,
@@ -71,6 +84,9 @@ abstract final class MapOverlayGeoJsonBuilder {
   }
 
   static Map<String, Object?> _buildPointFeature({
+    required String featureId,
+    required String? reportId,
+    required bool hasPhoto,
     required GeoCoordinate coordinate,
     required String barrierIconCode,
     required String severityIconCode,
@@ -79,11 +95,14 @@ abstract final class MapOverlayGeoJsonBuilder {
   }) {
     return {
       'type': 'Feature',
+      'id': featureId,
       'geometry': {
         'type': 'Point',
         'coordinates': [coordinate.longitude, coordinate.latitude],
       },
       'properties': {
+        'report_id': reportId ?? '',
+        'has_photo': hasPhoto,
         'color': toCssHex(_colorHexForSeverity(severityIconCode, palette)),
         'severity': severityIconCode,
         'icon': barrierIconCode,
