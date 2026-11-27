@@ -16,6 +16,7 @@ import 'package:mas_mobilidad/backend/backend.dart';
 import 'package:mas_mobilidad/platform/map/map_platform.dart';
 
 import 'app_controller.dart';
+import 'app_version.dart';
 import 'map_overlay_geojson.dart';
 import 'widgets/barrier_report_sheet.dart';
 import 'widgets/bootleg_control_dock.dart';
@@ -594,6 +595,25 @@ class _IconMapScreenState extends State<IconMapScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Padding(
+            key: const Key('app_version_badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Text(
+              AppVersion.label,
+              style: TextStyle(
+                color: Color(palette.foregroundHex),
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.4,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Container(
+            width: 2,
+            height: 28,
+            color: Color(palette.foregroundHex).withAlpha(64),
+          ),
           Semantics(
             image: true,
             label: isOffline ? 'OFFLINE' : 'ONLINE',

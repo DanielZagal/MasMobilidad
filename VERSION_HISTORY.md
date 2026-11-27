@@ -4,8 +4,31 @@ Reverse-chronological changelog of all verified project iterations (newest versi
 
 ---
 
-<<<<<<< Updated upstream
-=======
+## `v0.6.1` — Top-Left HUD Version Badge
+
+- **Timestamp**: `2026-11-26T18:18:06-06:00`
+
+### Summary
+Added a compact high-contrast semantic version badge (`v0.6.1`) inside the top-left HUD pill so the active build version is immediately visible on device without overlapping `RouteStatusBanner`.
+
+### Modules & Files Added or Modified
+- `mas_mobilidad/lib/app/app_version.dart`: added `AppVersion.label` (`'v0.6.1'`) as a single source of truth.
+- `mas_mobilidad/pubspec.yaml`: updated `version` to `0.6.1+1`.
+- `mas_mobilidad/lib/app/icon_map_screen.dart`: rendered `app_version_badge` (`AppVersion.label`) with a vertical divider inside `_buildTopLeftHud`.
+- `mas_mobilidad/test/widget_test.dart`: verified `app_version_badge` and `AppVersion.label` render on boot.
+
+### Key Architectural & Technical Decisions
+- Centralized the runtime version label in `AppVersion.label` (`'v0.6.1'`) aligned with `pubspec.yaml` (`0.6.1+1`).
+- Placed `app_version_badge` inside `_buildTopLeftHud` with a vertical divider so the build version remains clearly visible without colliding with `RouteStatusBanner`.
+
+### Verification Results
+- `dart.exe analyze` reported `No issues found!`; mirrored to `GitHub\MasMobilidad`.
+
+### Open Next Steps
+- Run `flutter test` in Admin PowerShell and verify the `v0.6.1` HUD badge and live photo verification flow on device.
+
+---
+
 ## `v0.6.0` — Live Multimodal Barrier Photo Verification
 
 - **Timestamp**: `2026-11-26T18:05:45-06:00`
@@ -55,7 +78,6 @@ Fixed live cloud sync failing contract validation when `gemini-3.5-flash` return
 
 ---
 
->>>>>>> Stashed changes
 ## `v0.5.1` — Live Gemini 3.5 Flash REST Integration, Header Auth (`x-goog-api-key`), Fallback & Gitignored Local Dart-Defines
 
 - **Timestamp**: `2026-11-26T17:41:23-06:00`

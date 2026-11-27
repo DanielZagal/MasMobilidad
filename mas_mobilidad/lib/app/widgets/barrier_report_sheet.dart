@@ -48,13 +48,10 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
   double _stepHeightCm = 0.0;
   Uint8List? _capturedPhotoBytes;
   bool _isCapturingPhoto = false;
-<<<<<<< Updated upstream
-=======
   bool _isVerifyingPhoto = false;
   bool _verificationFailed = false;
   PhotoVerificationResult? _photoVerification;
   int _verifyGeneration = 0;
->>>>>>> Stashed changes
   bool _isSubmitting = false;
 
   GeoCoordinate get _resolvedCoordinate =>
@@ -70,16 +67,12 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
         fromCamera: fromCamera,
       );
       if (mounted && bytes != null) {
-<<<<<<< Updated upstream
-        setState(() => _capturedPhotoBytes = bytes);
-=======
         setState(() {
           _capturedPhotoBytes = bytes;
           _photoVerification = null;
           _verificationFailed = false;
         });
         await _verifyCapturedPhoto();
->>>>>>> Stashed changes
       }
     } finally {
       if (mounted) {
@@ -88,8 +81,6 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     }
   }
 
-<<<<<<< Updated upstream
-=======
   Future<void> _verifyCapturedPhoto() async {
     final bytes = _capturedPhotoBytes;
     if (bytes == null || bytes.isEmpty) {
@@ -114,7 +105,6 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     });
   }
 
->>>>>>> Stashed changes
   Future<void> _submit() async {
     if (_isSubmitting) {
       return;
@@ -419,10 +409,6 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                             color: blocked,
                             size: 24,
                           ),
-<<<<<<< Updated upstream
-                          onPressed: () =>
-                              setState(() => _capturedPhotoBytes = null),
-=======
                           onPressed: () => setState(() {
                             _verifyGeneration++;
                             _capturedPhotoBytes = null;
@@ -430,7 +416,6 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                             _isVerifyingPhoto = false;
                             _verificationFailed = false;
                           }),
->>>>>>> Stashed changes
                         ),
                       ],
                     ],
@@ -479,8 +464,6 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
   }
 }
 
-<<<<<<< Updated upstream
-=======
 class _PhotoVerificationBanner extends StatelessWidget {
   final AccessibilityPalette palette;
   final bool isVerifying;
@@ -623,7 +606,6 @@ class _PhotoVerificationBanner extends StatelessWidget {
   }
 }
 
->>>>>>> Stashed changes
 class _PhotoSourceButton extends StatelessWidget {
   final Key buttonKey;
   final IconData icon;

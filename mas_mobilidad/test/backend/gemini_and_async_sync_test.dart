@@ -196,8 +196,6 @@ void main() {
       expect(fakeHttp.lastUri!.queryParameters.containsKey('key'), isFalse);
     });
 
-<<<<<<< Updated upstream
-=======
     test(
         'GeminiFlashRestClient.verifyBarrierPhoto detects matching and '
         'mismatching barriers live', () async {
@@ -250,7 +248,6 @@ void main() {
       expect(mockResult.usedLiveGemini, isFalse);
     });
 
->>>>>>> Stashed changes
     test('GeminiFlashRestClient throws SyncException on non-2xx HTTP status',
         () async {
       final fakeHttp = _FakeHttpTransport()

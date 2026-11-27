@@ -119,14 +119,6 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       if (trimmed.isNotEmpty && !models.contains(trimmed)) {
         models.add(trimmed);
       }
-<<<<<<< Updated upstream
-    }
-
-    final requestBody = buildGenerateContentBody(request);
-    final headers = {'x-goog-api-key': _config.geminiApiKey!};
-    HttpTransportResponse? lastResponse;
-
-=======
     }
 
     final requestBody = buildGenerateContentBody(request);
@@ -236,7 +228,6 @@ class GeminiFlashRestClient implements GeminiAuditClient {
     final headers = {'x-goog-api-key': _config.geminiApiKey!};
     HttpTransportResponse? lastResponse;
 
->>>>>>> Stashed changes
     for (var i = 0; i < models.length; i++) {
       final model = models[i];
       final uri = Uri.parse(
@@ -252,19 +243,6 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       lastResponse = response;
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-<<<<<<< Updated upstream
-        final payloadText = _extractModelText(response.body);
-        final parsed = RouteAccessibilityPayload.fromJsonString(payloadText);
-
-        // Ensure the model response fits the strict < 15 KB wire budget and uses
-        // only registered universal pictogram codes.
-        final compacted = PayloadCompactor.fitWithinBudget(
-          parsed,
-          maxBytes: _config.maxPayloadBytes,
-        );
-        _validator.validateOrThrow(compacted);
-        return compacted;
-=======
         final text = _extractModelText(response.body);
         final decoded = jsonDecode(text);
         if (decoded is! Map) {
@@ -288,7 +266,6 @@ class GeminiFlashRestClient implements GeminiAuditClient {
           confidence: confidence,
           usedLiveGemini: true,
         );
->>>>>>> Stashed changes
       }
 
       final hasFallback = i + 1 < models.length;

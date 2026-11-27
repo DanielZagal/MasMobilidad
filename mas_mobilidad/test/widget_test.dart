@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mas_mobilidad/app/app_controller.dart';
+import 'package:mas_mobilidad/app/app_version.dart';
 import 'package:mas_mobilidad/backend/backend.dart';
 import 'package:mas_mobilidad/main.dart';
 import 'package:mas_mobilidad/platform/map/map_platform.dart';
@@ -185,7 +186,8 @@ void main() {
       expect(find.byKey(const Key('fake_map_view')), findsOneWidget);
       expect(find.byKey(const Key('route_status_banner')), findsOneWidget);
       expect(find.byKey(const Key('bootleg_control_dock')), findsOneWidget);
-      expect(find.byType(Text), findsNothing);
+      expect(find.byKey(const Key('app_version_badge')), findsOneWidget);
+      expect(find.text(AppVersion.label), findsOneWidget);
       expect(find.byIcon(Icons.cloud_done), findsOneWidget);
       expect(capturedLocationEnabled, isTrue);
       expect(
