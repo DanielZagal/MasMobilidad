@@ -48,6 +48,13 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
   double _stepHeightCm = 0.0;
   Uint8List? _capturedPhotoBytes;
   bool _isCapturingPhoto = false;
+<<<<<<< Updated upstream
+=======
+  bool _isVerifyingPhoto = false;
+  bool _verificationFailed = false;
+  PhotoVerificationResult? _photoVerification;
+  int _verifyGeneration = 0;
+>>>>>>> Stashed changes
   bool _isSubmitting = false;
 
   GeoCoordinate get _resolvedCoordinate =>
@@ -63,7 +70,16 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
         fromCamera: fromCamera,
       );
       if (mounted && bytes != null) {
+<<<<<<< Updated upstream
         setState(() => _capturedPhotoBytes = bytes);
+=======
+        setState(() {
+          _capturedPhotoBytes = bytes;
+          _photoVerification = null;
+          _verificationFailed = false;
+        });
+        await _verifyCapturedPhoto();
+>>>>>>> Stashed changes
       }
     } finally {
       if (mounted) {
@@ -72,6 +88,33 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
     }
   }
 
+<<<<<<< Updated upstream
+=======
+  Future<void> _verifyCapturedPhoto() async {
+    final bytes = _capturedPhotoBytes;
+    if (bytes == null || bytes.isEmpty) {
+      return;
+    }
+    final generation = ++_verifyGeneration;
+    setState(() {
+      _isVerifyingPhoto = true;
+      _verificationFailed = false;
+    });
+    final result = await widget.controller.verifyBarrierPhoto(
+      rawPhotoBytes: bytes,
+      selectedBarrierIconCode: _selectedBarrierCode,
+    );
+    if (!mounted || generation != _verifyGeneration) {
+      return;
+    }
+    setState(() {
+      _isVerifyingPhoto = false;
+      _photoVerification = result;
+      _verificationFailed = result == null;
+    });
+  }
+
+>>>>>>> Stashed changes
   Future<void> _submit() async {
     if (_isSubmitting) {
       return;
@@ -201,7 +244,12 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                         size: 26,
                         color: foreground,
                       ),
-                      onTap: () => setState(() => _selectedBarrierCode = code),
+                      onTap: () {
+                        setState(() => _selectedBarrierCode = code);
+                        if (_capturedPhotoBytes != null) {
+                          _verifyCapturedPhoto();
+                        }
+                      },
                     ),
                 ],
               ),
@@ -290,6 +338,31 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                     : null,
               ),
               const SizedBox(height: 14),
+              if (_capturedPhotoBytes != null &&
+                  (_isVerifyingPhoto ||
+                      _photoVerification != null ||
+                      _verificationFailed)) ...[
+                _PhotoVerificationBanner(
+                  palette: palette,
+                  isVerifying: _isVerifyingPhoto,
+                  verificationFailed: _verificationFailed,
+                  result: _photoVerification,
+                  onApplySuggestedBarrier: (suggestedCode) {
+                    setState(() {
+                      _selectedBarrierCode = suggestedCode;
+                      if (_photoVerification != null) {
+                        _photoVerification = PhotoVerificationResult(
+                          matchesSelectedBarrier: true,
+                          detectedBarrierIconCode: suggestedCode,
+                          confidence: _photoVerification!.confidence,
+                          usedLiveGemini: _photoVerification!.usedLiveGemini,
+                        );
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -346,8 +419,18 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
                             color: blocked,
                             size: 24,
                           ),
+<<<<<<< Updated upstream
                           onPressed: () =>
                               setState(() => _capturedPhotoBytes = null),
+=======
+                          onPressed: () => setState(() {
+                            _verifyGeneration++;
+                            _capturedPhotoBytes = null;
+                            _photoVerification = null;
+                            _isVerifyingPhoto = false;
+                            _verificationFailed = false;
+                          }),
+>>>>>>> Stashed changes
                         ),
                       ],
                     ],
@@ -396,6 +479,151 @@ class _BarrierReportSheetState extends State<BarrierReportSheet> {
   }
 }
 
+<<<<<<< Updated upstream
+=======
+class _PhotoVerificationBanner extends StatelessWidget {
+  final AccessibilityPalette palette;
+  final bool isVerifying;
+  final bool verificationFailed;
+  final PhotoVerificationResult? result;
+  final ValueChanged<String> onApplySuggestedBarrier;
+
+  const _PhotoVerificationBanner({
+    required this.palette,
+    required this.isVerifying,
+    required this.verificationFailed,
+    required this.result,
+    required this.onApplySuggestedBarrier,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = Color(palette.foregroundHex);
+    final optimal = Color(palette.optimalHex);
+    final caution = Color(palette.cautionHex);
+    final blocked = Color(palette.blockedHex);
+
+    final Color accent;
+    if (isVerifying || verificationFailed || result == null) {
+      accent = foreground;
+    } else if (result!.matchesSelectedBarrier) {
+      accent = optimal;
+    } else {
+      accent = result!.detectedBarrierIconCode != null ? caution : blocked;
+    }
+
+    final suggestedCode = result?.detectedBarrierIconCode;
+    final showSuggestion = !isVerifying &&
+        result != null &&
+        !result!.matchesSelectedBarrier &&
+        suggestedCode != null;
+
+    return DecoratedBox(
+      key: const Key('photo_verification_banner'),
+      decoration: BoxDecoration(
+        color: accent.withAlpha(28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent,
+          width: palette.usesPatternCue ? 3.0 : 2.0,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_awesome, size: 20, color: accent),
+                const SizedBox(width: 8),
+                if (isVerifying)
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: foreground,
+                    ),
+                  )
+                else if (verificationFailed || result == null)
+                  Icon(Icons.cloud_off, size: 22, color: foreground)
+                else ...[
+                  Icon(
+                    result!.matchesSelectedBarrier
+                        ? Icons.verified
+                        : Icons.cancel,
+                    key: Key(
+                      result!.matchesSelectedBarrier
+                          ? 'photo_verify_match_icon'
+                          : 'photo_verify_mismatch_icon',
+                    ),
+                    size: 24,
+                    color: accent,
+                  ),
+                  const SizedBox(width: 8),
+                  if (suggestedCode != null)
+                    Icon(
+                      PictogramIconMapper.iconForCode(suggestedCode),
+                      size: 22,
+                      color: foreground,
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${(result!.confidence * 100).round()}%',
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (showSuggestion)
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const Key('apply_suggested_barrier_button'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => onApplySuggestedBarrier(suggestedCode),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: optimal.withAlpha(36),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: optimal, width: 2),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.swap_horiz, size: 18, color: optimal),
+                          const SizedBox(width: 4),
+                          Icon(
+                            PictogramIconMapper.iconForCode(suggestedCode),
+                            size: 20,
+                            color: foreground,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+>>>>>>> Stashed changes
 class _PhotoSourceButton extends StatelessWidget {
   final Key buttonKey;
   final IconData icon;

@@ -4,6 +4,58 @@ Reverse-chronological changelog of all verified project iterations (newest versi
 
 ---
 
+<<<<<<< Updated upstream
+=======
+## `v0.6.0` — Live Multimodal Barrier Photo Verification
+
+- **Timestamp**: `2026-11-26T18:05:45-06:00`
+
+### Summary
+Added live visual barrier verification right after taking or picking a photo in `BarrierReportSheet`—Gemini evaluates the compressed WebP photo against the user's selected barrier pictogram (e.g., checking whether a photo of stairs matches `ICON_ESCALON_ALTO`), displays an icon-driven match/mismatch badge with confidence `%`, and offers a one-tap swap button if Gemini detects a different barrier type.
+
+### Modules & Files Added or Modified
+- `mas_mobilidad/lib/backend/sync/gemini_client.dart`: added `PhotoVerificationResult` and `verifyBarrierPhoto(...)` to `GeminiAuditClient`, `GeminiFlashRestClient` (strict `responseSchema` + `x-goog-api-key` + `404`/`503` fallback), and `MockGeminiAuditClient` (offline deterministic fallback).
+- `mas_mobilidad/lib/app/app_controller.dart`: added `AppController.verifyBarrierPhoto(...)` compressing raw photo bytes to WebP and invoking `geminiClient.verifyBarrierPhoto(...)` without blocking offline reporting on network failure.
+- `mas_mobilidad/lib/app/widgets/barrier_report_sheet.dart`: auto-verifies captured/picked photos (and re-verifies when switching barrier type), renders high-contrast `_PhotoVerificationBanner` (`Icons.auto_awesome`, `Icons.verified` / `Icons.cancel`, detected barrier icon, confidence `%`, and one-tap `apply_suggested_barrier_button` swap chip).
+- `mas_mobilidad/test/backend/gemini_and_async_sync_test.dart`: added unit tests for live & mock `verifyBarrierPhoto`.
+
+### Key Architectural & Technical Decisions
+- Added `verifyBarrierPhoto(...)` and `PhotoVerificationResult` across `GeminiAuditClient`, `GeminiFlashRestClient` (strict `responseSchema`, `x-goog-api-key` header auth, `404`/`503` model fallback), and `MockGeminiAuditClient` (deterministic offline fallback).
+- Made `AppController.verifyBarrierPhoto(...)` non-blocking on network errors so offline barrier reporting always succeeds even when verification cannot reach Gemini.
+- Built `_PhotoVerificationBanner` as a 100% icon-driven high-contrast indicator showing match/mismatch state, detected barrier pictogram, confidence `%`, and a one-tap `apply_suggested_barrier_button` swap chip.
+
+### Verification Results
+- `dart.exe analyze` passed with zero issues; mirrored to `GitHub\MasMobilidad`.
+
+### Open Next Steps
+- Run `flutter test` in Admin PowerShell and test live photo verification on device with `--dart-define-from-file=dart_defines.local.json`.
+
+---
+
+## `v0.5.2` — Strict Gemini `responseSchema` Enforcement & 45s Multimodal Sync Timeout
+
+- **Timestamp**: `2026-11-26T18:01:05-06:00`
+
+### Summary
+Fixed live cloud sync failing contract validation when `gemini-3.5-flash` returned a pictogram code (`ICON_AMARILLO_SILLA_RUEDAS`) in `categoria_accesibilidad` instead of `CATEGORIA_A_OPTIMA` / `CATEGORIA_B_PRECAUCION` / `CATEGORIA_C_BLOQUEADA`, and increased default HTTP request timeout from 20s to 45s for multimodal WebP uploads.
+
+### Modules & Files Added or Modified
+- `mas_mobilidad/lib/backend/sync/gemini_client.dart`: added strict `responseSchema` (with `enum` constraints for `categoria_accesibilidad` and `perfil_motriz`), added `categorias_validas` to prompt context, and clarified `_systemPrompt`.
+- `mas_mobilidad/lib/backend/core/app_config.dart`: bumped default `requestTimeout` from `20s` to `45s`.
+
+### Key Architectural & Technical Decisions
+- Enforced valid Section 6 enum outputs at generation time via Gemini `responseSchema` constraints on `categoria_accesibilidad` and `perfil_motriz`, reinforced by `categorias_validas` prompt context and a clarified `_systemPrompt`.
+- Increased default `requestTimeout` from `20s` to `45s` so multimodal WebP uploads complete reliably over mobile connections.
+
+### Verification Results
+- `dart.exe analyze` reported `No issues found!`, mirrored to `GitHub\MasMobilidad`.
+
+### Open Next Steps
+- Verify live multimodal cloud sync on device using `--dart-define-from-file=dart_defines.local.json` and run `flutter test` in Admin PowerShell.
+
+---
+
+>>>>>>> Stashed changes
 ## `v0.5.1` — Live Gemini 3.5 Flash REST Integration, Header Auth (`x-goog-api-key`), Fallback & Gitignored Local Dart-Defines
 
 - **Timestamp**: `2026-11-26T17:41:23-06:00`

@@ -196,6 +196,61 @@ void main() {
       expect(fakeHttp.lastUri!.queryParameters.containsKey('key'), isFalse);
     });
 
+<<<<<<< Updated upstream
+=======
+    test(
+        'GeminiFlashRestClient.verifyBarrierPhoto detects matching and '
+        'mismatching barriers live', () async {
+      final fakeHttp = _FakeHttpTransport()
+        ..nextStatusCode = 200
+        ..nextBody = jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {
+                    'text': jsonEncode({
+                      'coincide_barrera': true,
+                      'icono_barrera_detectado':
+                          PictogramCatalog.iconEscalonSinRampa,
+                      'confianza': 0.94,
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        });
+
+      final client = GeminiFlashRestClient(
+        config: const BackendConfig(geminiApiKey: 'AQ.FakeTestKey'),
+        httpTransport: fakeHttp,
+      );
+
+      final result = await client.verifyBarrierPhoto(
+        selectedBarrierIconCode: PictogramCatalog.iconEscalonSinRampa,
+        imageBase64: 'UklGRgAAAFdFQlA=',
+      );
+
+      expect(result.matchesSelectedBarrier, isTrue);
+      expect(
+        result.detectedBarrierIconCode,
+        PictogramCatalog.iconEscalonSinRampa,
+      );
+      expect(result.confidence, closeTo(0.94, 0.001));
+      expect(result.usedLiveGemini, isTrue);
+      expect(fakeHttp.lastHeaders?['x-goog-api-key'], 'AQ.FakeTestKey');
+
+      const mockClient = MockGeminiAuditClient();
+      final mockResult = await mockClient.verifyBarrierPhoto(
+        selectedBarrierIconCode: PictogramCatalog.iconEscalonSinRampa,
+        imageBase64: 'UklGRgAAAFdFQlA=',
+      );
+      expect(mockResult.matchesSelectedBarrier, isTrue);
+      expect(mockResult.usedLiveGemini, isFalse);
+    });
+
+>>>>>>> Stashed changes
     test('GeminiFlashRestClient throws SyncException on non-2xx HTTP status',
         () async {
       final fakeHttp = _FakeHttpTransport()

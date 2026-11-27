@@ -51,7 +51,7 @@ class BackendConfig {
     this.maxEvidenceImageBytes = 512 * 1024,
     this.p2pServiceId = 'com.masmovilidad.p2p',
     this.storageDirectoryPath,
-    this.requestTimeout = const Duration(seconds: 20),
+    this.requestTimeout = const Duration(seconds: 45),
   });
 
   /// Resolves [geminiApiKey], [geminiModel], and [geminiBaseUrl] from an
@@ -64,7 +64,7 @@ class BackendConfig {
     int maxEvidenceImageBytes = 512 * 1024,
     String p2pServiceId = 'com.masmovilidad.p2p',
     String? storageDirectoryPath,
-    Duration requestTimeout = const Duration(seconds: 20),
+    Duration requestTimeout = const Duration(seconds: 45),
   }) {
     const dartDefineKey = String.fromEnvironment('GEMINI_API_KEY');
     const dartDefineModel = String.fromEnvironment('GEMINI_MODEL');

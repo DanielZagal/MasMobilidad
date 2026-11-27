@@ -38,6 +38,29 @@ class GeminiAuditRequest {
   });
 }
 
+/// Result of a live multimodal photo check comparing a captured barrier photo
+/// against the user's selected barrier pictogram.
+class PhotoVerificationResult {
+  /// Whether the photo visually matches the user's selected barrier type.
+  final bool matchesSelectedBarrier;
+
+  /// Barrier pictogram code detected in the image, or `null` if none detected.
+  final String? detectedBarrierIconCode;
+
+  /// Model confidence in `[0.0, 1.0]`.
+  final double confidence;
+
+  /// `true` when produced by live Gemini, `false` when from offline mock.
+  final bool usedLiveGemini;
+
+  const PhotoVerificationResult({
+    required this.matchesSelectedBarrier,
+    required this.detectedBarrierIconCode,
+    required this.confidence,
+    required this.usedLiveGemini,
+  });
+}
+
 /// Abstract client for route accessibility auditing and categorization.
 abstract interface class GeminiAuditClient {
   /// `true` when backed by the live Gemini REST API, `false` for local mock.
@@ -46,6 +69,14 @@ abstract interface class GeminiAuditClient {
   /// Audits offline telemetry, reports, and WebP photos and returns a
   /// validated `< 15 KB` [RouteAccessibilityPayload].
   Future<RouteAccessibilityPayload> auditRoute(GeminiAuditRequest request);
+
+  /// Evaluates a single barrier photo live against [selectedBarrierIconCode]
+  /// and returns whether the photo matches the reported barrier type.
+  Future<PhotoVerificationResult> verifyBarrierPhoto({
+    required String selectedBarrierIconCode,
+    required String imageBase64,
+    String mimeType = 'image/webp',
+  });
 }
 
 /// Live REST client targeting Gemini `generateContent` endpoint with header
@@ -88,6 +119,14 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       if (trimmed.isNotEmpty && !models.contains(trimmed)) {
         models.add(trimmed);
       }
+<<<<<<< Updated upstream
+    }
+
+    final requestBody = buildGenerateContentBody(request);
+    final headers = {'x-goog-api-key': _config.geminiApiKey!};
+    HttpTransportResponse? lastResponse;
+
+=======
     }
 
     final requestBody = buildGenerateContentBody(request);
@@ -120,6 +159,136 @@ class GeminiFlashRestClient implements GeminiAuditClient {
         );
         _validator.validateOrThrow(compacted);
         return compacted;
+      }
+
+      final hasFallback = i + 1 < models.length;
+      final isFallbackStatus =
+          response.statusCode == 404 || response.statusCode == 503;
+      if (!hasFallback || !isFallbackStatus) {
+        throw SyncException(
+          'Gemini API returned HTTP ${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
+    }
+
+    throw SyncException(
+      'Gemini API returned HTTP ${lastResponse?.statusCode ?? 500}',
+      statusCode: lastResponse?.statusCode,
+    );
+  }
+
+  @override
+  Future<PhotoVerificationResult> verifyBarrierPhoto({
+    required String selectedBarrierIconCode,
+    required String imageBase64,
+    String mimeType = 'image/webp',
+  }) async {
+    if (!_config.hasGeminiApiKey) {
+      throw const SyncException(
+        'Cannot invoke live Gemini REST API without GEMINI_API_KEY.',
+      );
+    }
+
+    final models = <String>[];
+    for (final candidate in [_config.geminiModel, ...fallbackModels]) {
+      final trimmed = candidate.trim();
+      if (trimmed.isNotEmpty && !models.contains(trimmed)) {
+        models.add(trimmed);
+      }
+    }
+
+    final barrierCodes = PictogramCatalog.codesInCategory(
+      PictogramCategory.barrier,
+    );
+    final requestBody = <String, Object?>{
+      'systemInstruction': {
+        'parts': [
+          {'text': _photoVerifySystemPrompt},
+        ],
+      },
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {
+              'text': jsonEncode({
+                'barrera_reportada': selectedBarrierIconCode,
+                'codigos_barrera_validos': barrierCodes,
+              }),
+            },
+            {
+              'inline_data': {
+                'mime_type': mimeType,
+                'data': imageBase64,
+              },
+            },
+          ],
+        },
+      ],
+      'generationConfig': {
+        'responseMimeType': 'application/json',
+        'temperature': 0.1,
+        'responseSchema': _photoVerifySchema,
+      },
+    };
+
+    final headers = {'x-goog-api-key': _config.geminiApiKey!};
+    HttpTransportResponse? lastResponse;
+
+>>>>>>> Stashed changes
+    for (var i = 0; i < models.length; i++) {
+      final model = models[i];
+      final uri = Uri.parse(
+        '${_config.geminiBaseUrl}/models/$model:generateContent',
+      );
+
+      final response = await _httpTransport.postJson(
+        uri,
+        requestBody,
+        headers: headers,
+        timeout: _config.requestTimeout,
+      );
+      lastResponse = response;
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+<<<<<<< Updated upstream
+        final payloadText = _extractModelText(response.body);
+        final parsed = RouteAccessibilityPayload.fromJsonString(payloadText);
+
+        // Ensure the model response fits the strict < 15 KB wire budget and uses
+        // only registered universal pictogram codes.
+        final compacted = PayloadCompactor.fitWithinBudget(
+          parsed,
+          maxBytes: _config.maxPayloadBytes,
+        );
+        _validator.validateOrThrow(compacted);
+        return compacted;
+=======
+        final text = _extractModelText(response.body);
+        final decoded = jsonDecode(text);
+        if (decoded is! Map) {
+          throw const SyncException(
+            'Gemini photo verification response is not a JSON object.',
+          );
+        }
+        final matches = decoded['coincide_barrera'] == true;
+        final rawDetected = decoded['icono_barrera_detectado'];
+        final detected = rawDetected is String &&
+                barrierCodes.contains(rawDetected)
+            ? rawDetected
+            : null;
+        final rawConf = decoded['confianza'];
+        final confidence = rawConf is num
+            ? rawConf.toDouble().clamp(0.0, 1.0)
+            : 0.5;
+        return PhotoVerificationResult(
+          matchesSelectedBarrier: matches,
+          detectedBarrierIconCode: detected,
+          confidence: confidence,
+          usedLiveGemini: true,
+        );
+>>>>>>> Stashed changes
       }
 
       final hasFallback = i + 1 < models.length;
@@ -175,6 +344,7 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       'generationConfig': {
         'responseMimeType': 'application/json',
         'temperature': 0.1,
+        'responseSchema': _responseSchema,
       },
     };
   }
@@ -183,6 +353,11 @@ class GeminiFlashRestClient implements GeminiAuditClient {
     return {
       'ruta_id': request.routeId,
       'perfil_motriz': request.profile.wireCode,
+      'categorias_validas': const [
+        'CATEGORIA_A_OPTIMA',
+        'CATEGORIA_B_PRECAUCION',
+        'CATEGORIA_C_BLOQUEADA',
+      ],
       'umbrales_perfil': {
         'ancho_minimo_metros': request.profile.minClearanceMeters,
         'pendiente_maxima_porcentaje':
@@ -265,11 +440,102 @@ class GeminiFlashRestClient implements GeminiAuditClient {
       'WebP barrier photos, iconographic reports, and the user mobility '
       'profile. Discard false or invalid reports. Respond ONLY with a single '
       'compact JSON object under 15360 UTF-8 bytes matching the exact keys: '
-      'ruta_id, categoria_accesibilidad, icono_estado_ruta, puntaje_confianza, '
-      'perfil_motriz, pictogramas_atributos_ruta, alertas_tramo '
-      '(coordenada, icono_barrera, icono_severidad, distancia_metros, '
-      'ancho_libre_metros, icono_maniobra). Use ONLY pictogram codes from '
-      'codigos_pictogramas_validos. Never include verbose prose.';
+      'ruta_id, categoria_accesibilidad (MUST be one of: CATEGORIA_A_OPTIMA, '
+      'CATEGORIA_B_PRECAUCION, CATEGORIA_C_BLOQUEADA), icono_estado_ruta, '
+      'puntaje_confianza (0.0 to 1.0), perfil_motriz (MUST match the input '
+      'perfil_motriz), pictogramas_atributos_ruta, alertas_tramo '
+      '(coordenada [lat, lng], icono_barrera, icono_severidad, '
+      'distancia_metros, ancho_libre_metros, icono_maniobra). '
+      'For all icon fields use ONLY codes from codigos_pictogramas_validos. '
+      'Never include verbose prose.';
+
+  static const Map<String, Object?> _responseSchema = {
+    'type': 'OBJECT',
+    'required': [
+      'ruta_id',
+      'categoria_accesibilidad',
+      'icono_estado_ruta',
+      'puntaje_confianza',
+      'perfil_motriz',
+      'pictogramas_atributos_ruta',
+      'alertas_tramo',
+    ],
+    'properties': {
+      'ruta_id': {'type': 'STRING'},
+      'categoria_accesibilidad': {
+        'type': 'STRING',
+        'enum': [
+          'CATEGORIA_A_OPTIMA',
+          'CATEGORIA_B_PRECAUCION',
+          'CATEGORIA_C_BLOQUEADA',
+        ],
+      },
+      'icono_estado_ruta': {'type': 'STRING'},
+      'puntaje_confianza': {'type': 'NUMBER'},
+      'perfil_motriz': {
+        'type': 'STRING',
+        'enum': [
+          'SILLA_DE_RUEDAS',
+          'SILLA_DE_RUEDAS_MANUAL',
+          'SILLA_DE_RUEDAS_ELECTRICA',
+          'MULETAS_BASTON_ANDADERA',
+          'ADULTO_MAYOR_MOVILIDAD_REDUCIDA',
+        ],
+      },
+      'pictogramas_atributos_ruta': {
+        'type': 'ARRAY',
+        'items': {'type': 'STRING'},
+      },
+      'alertas_tramo': {
+        'type': 'ARRAY',
+        'items': {
+          'type': 'OBJECT',
+          'required': [
+            'coordenada',
+            'icono_barrera',
+            'icono_severidad',
+            'distancia_metros',
+            'ancho_libre_metros',
+            'icono_maniobra',
+          ],
+          'properties': {
+            'coordenada': {
+              'type': 'ARRAY',
+              'items': {'type': 'NUMBER'},
+            },
+            'icono_barrera': {'type': 'STRING'},
+            'icono_severidad': {'type': 'STRING'},
+            'distancia_metros': {'type': 'NUMBER'},
+            'ancho_libre_metros': {'type': 'NUMBER'},
+            'icono_maniobra': {'type': 'STRING'},
+          },
+        },
+      },
+    },
+  };
+  static const String _photoVerifySystemPrompt =
+      'You are the +Movilidad visual barrier verifier. Inspect the photo and '
+      'determine whether it shows the reported architectural barrier '
+      '(barrera_reportada). For example, if the user reported stairs/step '
+      '(ICON_ESCALON_SIN_RAMPA), check if the image actually shows stairs or a '
+      'step. Respond ONLY with JSON matching the schema: coincide_barrera '
+      '(boolean), icono_barrera_detectado (the best matching code from '
+      'codigos_barrera_validos, or "NONE" if no accessibility barrier is '
+      'visible), and confianza (0.0 to 1.0).';
+
+  static const Map<String, Object?> _photoVerifySchema = {
+    'type': 'OBJECT',
+    'required': [
+      'coincide_barrera',
+      'icono_barrera_detectado',
+      'confianza',
+    ],
+    'properties': {
+      'coincide_barrera': {'type': 'BOOLEAN'},
+      'icono_barrera_detectado': {'type': 'STRING'},
+      'confianza': {'type': 'NUMBER'},
+    },
+  };
 }
 
 /// Deterministic local fallback used automatically when `GEMINI_API_KEY` is
@@ -308,6 +574,20 @@ class MockGeminiAuditClient implements GeminiAuditClient {
       reports: plausibleReports,
       traces: request.traces,
       routeOrigin: request.routeOrigin,
+    );
+  }
+
+  @override
+  Future<PhotoVerificationResult> verifyBarrierPhoto({
+    required String selectedBarrierIconCode,
+    required String imageBase64,
+    String mimeType = 'image/webp',
+  }) async {
+    return PhotoVerificationResult(
+      matchesSelectedBarrier: true,
+      detectedBarrierIconCode: selectedBarrierIconCode,
+      confidence: 0.75,
+      usedLiveGemini: false,
     );
   }
 }

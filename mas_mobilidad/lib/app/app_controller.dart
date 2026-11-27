@@ -13,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -325,6 +326,43 @@ class AppController extends ChangeNotifier {
     await _recategorizeAndSaveActiveRoute(activeBundle);
     await refreshLocalState();
     return report;
+  }
+
+  /// Evaluates a captured photo live via Gemini (or offline mock) to check
+  /// whether the photo visually matches [selectedBarrierIconCode].
+  ///
+  /// Returns `null` if the backend is uninitialized or if network verification
+  /// fails, ensuring offline reporting is never blocked.
+  Future<PhotoVerificationResult?> verifyBarrierPhoto({
+    required Uint8List rawPhotoBytes,
+    required String selectedBarrierIconCode,
+  }) async {
+    final activeBundle = bundle;
+    if (activeBundle == null || _disposed || rawPhotoBytes.isEmpty) {
+      return null;
+    }
+
+    try {
+      final processed = await activeBundle.backend.evidenceProcessor
+          .processAndSave(
+        evidenceId: 'VERIFY-${DateTime.now().millisecondsSinceEpoch}',
+        rawBytes: rawPhotoBytes,
+        widthPx: 800,
+        heightPx: 600,
+        quality: 60,
+        maxDimensionPx: 800,
+        outputDirectoryPath: null,
+        includeBase64ForSync: true,
+      );
+      final base64Image = processed.base64Data ?? base64Encode(rawPhotoBytes);
+      return await activeBundle.backend.geminiClient.verifyBarrierPhoto(
+        selectedBarrierIconCode: selectedBarrierIconCode,
+        imageBase64: base64Image,
+        mimeType: processed.mimeType,
+      );
+    } on BackendException {
+      return null;
+    }
   }
 
   /// Increments the community confirmation counter (`+1`) on [reportId],
